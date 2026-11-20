@@ -145,9 +145,28 @@ its own sysops). A handle is 1 to 32 characters with no whitespace, `|` or `@`.
 | GET | `/emoji.txt` | EMOJI rows: `name|display|ascii` (image emoji list with empty text fields) |
 | PUT | `/emoji/:name` | `{display, ascii}` or `{dataUrl}`; sysop of the owning board |
 | DELETE | `/emoji/:name` | 204 |
-| POST | `/bbs-events` | `{type, username, nodeId, data}`; board auth, no session; relays one BBS event (login, logout, upload, download, door activity, door event, command, system notice; a `system_notice` carries `data.message` and may have an empty `username`) to the posting board's own chat sessions; 204 |
+| POST | `/bbs-events` | `{type, username, nodeId, data}`; board auth, no session; relays one BBS event (login, logout, upload, download, door activity, door event, command, system notice; a `system_notice` carries `data.message` and may have an empty `username`) to the posting board's own chat sessions, and posts the line to the board's `#<channel>/status` room; 204 |
+| PUT | `/board-channel` | `{channel}`; board auth, no session; names the board's rooms `#<channel>` and `#<channel>/status` (1 to 23 characters of `A-Z a-z 0-9 _ . -`, default the board id; null or "" resets). A name another board or room uses is 409 `conflict`. A change renames the two rooms in place, ids and history kept. 200 `{channel}` |
 
 A path that matches nothing is a JSON 404 from this API, never the web app.
+
+Every board owns two public rooms, created at registration and at hub start:
+`#<channel>` and `#<channel>/status` (channel defaults to the board id). Each
+relayed `/bbs-events` login, logout, upload, download and system notice is also
+posted to `#<channel>/status` as the user `status@<BOARDID>`, worded
+`<user> has logged in (Node <n>)`, `<user> has logged off`,
+`<user> uploaded "<file>" to <conference>`, `<user> downloaded "<file>" from <conference>`
+(the to/from part only when a conference name was sent) and the notice text.
+Other event types and Guest activity post nothing there.
+
+Every board owns two public rooms, created at registration and at hub start:
+`#<channel>` and `#<channel>/status` (channel defaults to the board id). Each
+relayed `/bbs-events` login, logout, upload, download and system notice is also
+posted to `#<channel>/status` as the user `status@<BOARDID>`, worded
+`<user> has logged in (Node <n>)`, `<user> has logged off`,
+`<user> uploaded "<file>" to <conference>`, `<user> downloaded "<file>" from <conference>`
+(the ` to`/` from` part only when a conference name was sent) and the notice
+text. Other event types and Guest activity post nothing there.
 
 ### Rooms and membership
 

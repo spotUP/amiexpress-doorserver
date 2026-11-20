@@ -582,4 +582,12 @@ export const ACHIEVEMENTS_MIGRATIONS: Migration[] = [
       db.exec('ALTER TABLE players ADD COLUMN locked INTEGER NOT NULL DEFAULT 0');
     },
   },
+  {
+    version: 29,
+    name: 'partyline: boards.chat_channel names the board\'s own rooms (#<chan>, #<chan>/status); NULL means the board id',
+    up: (db) => {
+      const cols = db.prepare('PRAGMA table_info(boards)').all() as { name: string }[];
+      if (!cols.some((c) => c.name === 'chat_channel')) db.exec('ALTER TABLE boards ADD COLUMN chat_channel TEXT');
+    },
+  },
 ];

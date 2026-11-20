@@ -22,6 +22,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { hashPassword, verifyPassword } from '../auth';
 import { withAchievementsDb } from './db';
 import { SurfaceError } from './errors';
+import { ensureBoardRooms } from '../chat/board-rooms';
 import type { AchievementsConfig } from './config';
 
 /** The same slug shape the ref prefix and the URL segment use. */
@@ -103,6 +104,7 @@ export function createBoard(
   db.prepare(
     'INSERT INTO boards (id, name, contact, key_hash, created_at, discord_mirror, plp_key) VALUES (?, ?, ?, ?, ?, 1, ?)'
   ).run(id, name, contact, hashPassword(secret), nowSeconds(), plpKeyOf(secret));
+  ensureBoardRooms(db, id);
   return { id, key: `${id}.${secret}` };
 }
 

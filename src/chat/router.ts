@@ -33,6 +33,7 @@ import * as store from './store';
 import * as notes from './notes';
 import * as voice from './voice';
 import { RELAY_MAX_BYTES } from './voice-relay';
+import { setChatChannel } from './board-rooms';
 import type { Body } from './store';
 import { requireSysop } from './permissions';
 
@@ -718,6 +719,12 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     const boardId = boardOf(req);
     withAchievementsDb(ach, (db) => db.transaction(() => store.relayBbsEvent(db, boardId, body(req)))());
     res.status(204).end();
+  });
+  // A board names its own channel; its two rooms are renamed in place. null or "" goes back to the board id.
+  router.put('/board-channel', (req: Request, res: Response) => {
+    const boardId = (req as BoardRequest).board!.id;
+    const channel = withAchievementsDb(ach, (db) => setChatChannel(db, boardId, body(req).channel));
+    res.json({ channel });
   });
   router.put('/emoji/:name', (req: Request, res: Response) => {
     run(req, true, (db, ctx) => store.putEmoji(db, ctx, p(req, 'name'), body(req), roleBoard(req, ctx)));

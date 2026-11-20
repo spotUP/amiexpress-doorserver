@@ -581,6 +581,7 @@ export const CHAT_ENDPOINTS = [
   'GET /motd',
   'PUT /motd',
   'GET /discord',
+  'PUT /board-channel',
   'PUT /discord',
   'GET /discord/boards.txt',
   'GET /discord/invite',

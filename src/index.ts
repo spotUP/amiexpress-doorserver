@@ -5,7 +5,8 @@ import { getDoorCount, getCatalogRevision } from './catalog';
 import { openDb } from './db';
 import { prepareCatalogDb } from './migrations';
 import { bootstrapAdmins } from './auth';
-import { initAchievementsDb } from './achievements/db';
+import { initAchievementsDb, withAchievementsDb } from './achievements/db';
+import { ensureAllBoardRooms } from './chat/board-rooms';
 import { initReleasesDb } from './releases/db';
 import { smtpMailer, startMailDrain, MAIL_DRAIN_INTERVAL_MS } from './achievements/mail';
 import { ensureQuarantine } from './submissions';
@@ -77,6 +78,7 @@ function main(): void {
       for (const step of initAchievementsDb(cfg.achievements)) {
         console.log(`[INFO] achievements migration ${step}`);
       }
+      withAchievementsDb(cfg.achievements, (db) => ensureAllBoardRooms(db));
     } catch (err) {
       console.error(
         `[ERROR] initialising ${cfg.achievements.dbPath} failed: ${(err as Error).message}`

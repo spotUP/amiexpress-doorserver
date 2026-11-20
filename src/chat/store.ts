@@ -20,6 +20,7 @@ import { applyParsed, blankCanvas, CANVAS_ROWS, CanvasGrammarError, encodeRow, p
 import type { RoomRec } from './permissions';
 import { permsOf } from './roles';
 import { removeRoomFiles } from './files';
+import { postStatus } from './board-rooms';
 import { newId, splitUser, validHandle } from './sessions';
 import type { ChatCtx } from './sessions';
 
@@ -1127,7 +1128,9 @@ export function relayBbsEvent(db: Database.Database, boardId: string, b: Body): 
     const v = data[k];
     if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') params.set(k, String(v).slice(0, 200));
   }
-  return emitEvent(db, { type: 'bbs', boardId, label: String(node), user: username, ref: type, text: params.toString() });
+  const seq = emitEvent(db, { type: 'bbs', boardId, label: String(node), user: username, ref: type, text: params.toString() });
+  postStatus(db, boardId, { type, username, nodeId: node, data: Object.fromEntries(params) });
+  return seq;
 }
 
 export function deleteEmoji(db: Database.Database, ctx: ChatCtx, name: string, boardId: string): void {
