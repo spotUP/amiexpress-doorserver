@@ -634,7 +634,8 @@ function unknownDmTargets(db: Database.Database, ctx: ChatCtx, targets: string[]
               OR EXISTS (SELECT 1 FROM chat_messages WHERE user = @u)
               OR EXISTS (SELECT 1 FROM chat_dm_messages WHERE sender = @u OR dm_a = @u OR dm_b = @u)
               OR EXISTS (SELECT 1 FROM chat_dm_members WHERE user = @u)
-              OR EXISTS (SELECT 1 FROM chat_memberships WHERE user = @u)`
+              OR EXISTS (SELECT 1 FROM chat_memberships WHERE user = @u)
+              OR EXISTS (SELECT 1 FROM chat_presence WHERE user = @u)`
   );
   return targets.filter((t) => {
     if (t.toLowerCase() === ctx.user.toLowerCase()) return false;

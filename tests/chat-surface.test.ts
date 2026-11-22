@@ -100,6 +100,13 @@ describe('chat surface', () => {
       const hit = await api('post', '/dm/GHOST@uprough', a).send({ content: 'x', clientId: 'u3' });
       expect(hit.status).toBe(201);
     });
+    it('a user with a stored presence row counts as seen after the session is gone', async () => {
+      const a = await login('alice');
+      const db = openAchievementsDb(fx.ach);
+      try { db.prepare("INSERT INTO chat_presence (user, status, text, updated_at) VALUES ('pal@UPROUGH', 'online', '', 1)").run(); } finally { db.close(); }
+      const hit = await api('post', '/dm/pal@UPROUGH', a).send({ content: 'x', clientId: 'u4' });
+      expect(hit.status).toBe(201);
+    });
     it('a group with one unknown member is refused whole, names the member, inserts nothing', async () => {
       const a = await login('alice'); await login('bob');
       const r = await api('post', '/dm-group', a).send({ participants: ['bob@UPROUGH', 'nobody@UPROUGH'], content: 'x', clientId: 'u4' });
