@@ -262,11 +262,11 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     });
     sendText(res, renderText('MEMBERS', out.rev, out.rows));
   });
-  /** HISTORY rows with the D7 label column and ` [Discord]` marker; `present` adds the room's members to the clash set. */
+  /** HISTORY rows with the D7 label column, ` [Discord]` marker and trailing `edited` column (epoch second of the last edit, 0 = never); `present` adds the room's members to the clash set. */
   const historyRows = (db: Database.Database, recs: store.HistoryRec[], present: string[]): (string | number)[][] => {
     const cache = new Map<string, string>();
     const labels = displayLabels([...recs.map((h) => h.user), ...present], botUsers(db));
-    return recs.map((h) => [h.seq, h.id, h.user, h.at, h.replyTo, h.threadId, roleColor(db, cache, h.user), markOrigin(h.user, h.text), labels.get(h.user) ?? h.user]);
+    return recs.map((h) => [h.seq, h.id, h.user, h.at, h.replyTo, h.threadId, roleColor(db, cache, h.user), markOrigin(h.user, h.text), labels.get(h.user) ?? h.user, h.editedAt]);
   };
   const historyText = (fetch: (db: Database.Database, ctx: ChatCtx) => { recs: store.HistoryRec[]; rooms: string[] }) => (req: Request, res: Response) => {
     const out = run(req, false, (db, ctx) => {

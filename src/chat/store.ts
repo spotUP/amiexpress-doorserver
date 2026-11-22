@@ -501,7 +501,7 @@ export function deleteMessage(db: Database.Database, ctx: ChatCtx, id: string): 
   emitEvent(db, { type: 'delete', roomId: m.room_id, label: m.thread_id ? `thread:${m.thread_id}` : m.room_id, user: ctx.user, ref: id });
 }
 
-export interface HistoryRec { seq: number; id: string; user: string; at: number; replyTo: string; threadId: string; text: string }
+export interface HistoryRec { seq: number; id: string; user: string; at: number; replyTo: string; threadId: string; text: string; editedAt: number }
 
 function pageArgs(q: { before?: unknown; limit?: unknown }): { before: number; limit: number } {
   const before = Number(q.before);
@@ -543,7 +543,7 @@ export function entryHistory(db: Database.Database, ctx: ChatCtx, id: string, la
 }
 
 function toHistory(m: MsgRow): HistoryRec {
-  return { seq: m.seq, id: m.id, user: m.user, at: m.created_at, replyTo: m.reply_to ?? '', threadId: m.thread_id ?? '', text: m.content };
+  return { seq: m.seq, id: m.id, user: m.user, at: m.created_at, replyTo: m.reply_to ?? '', threadId: m.thread_id ?? '', text: m.content, editedAt: m.edited_at ?? 0 };
 }
 
 export function threadHistory(db: Database.Database, ctx: ChatCtx, id: string): HistoryRec[] {
@@ -727,7 +727,7 @@ export function dmHistory(db: Database.Database, ctx: ChatCtx, threadId: string,
   db.prepare('UPDATE chat_dm_messages SET read_at = ? WHERE thread_id = ? AND sender <> ? AND read_at IS NULL AND (dm_a = ? OR dm_b = ?)').run(
     nowSec(), threadId, ctx.user, ctx.user, ctx.user
   );
-  return rows.reverse().map((m) => ({ seq: m.seq, id: m.id, user: m.sender, at: m.created_at, replyTo: '', threadId, text: m.content }));
+  return rows.reverse().map((m) => ({ seq: m.seq, id: m.id, user: m.sender, at: m.created_at, replyTo: '', threadId, text: m.content, editedAt: 0 }));
 }
 
 /**
@@ -761,7 +761,7 @@ function dmGroupHistory(db: Database.Database, ctx: ChatCtx, threadId: string, b
     .prepare('SELECT * FROM chat_dm_messages WHERE thread_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?')
     .all(threadId, before, limit) as { id: string; seq: number; sender: string; content: string; created_at: number }[];
   db.prepare('UPDATE chat_dm_members SET last_read_seq = (SELECT COALESCE(MAX(seq), 0) FROM chat_dm_messages WHERE thread_id = ?) WHERE thread_id = ? AND user = ?').run(threadId, threadId, ctx.user);
-  return rows.reverse().map((m) => ({ seq: m.seq, id: m.id, user: m.sender, at: m.created_at, replyTo: '', threadId, text: m.content }));
+  return rows.reverse().map((m) => ({ seq: m.seq, id: m.id, user: m.sender, at: m.created_at, replyTo: '', threadId, text: m.content, editedAt: 0 }));
 }
 
 // ---- invites and moderation ----

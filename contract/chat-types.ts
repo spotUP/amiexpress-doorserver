@@ -24,7 +24,8 @@ export const CHAT_TEXT_VERSION = '1';
 export const CHAT_TEXT_FORMATS = {
   ROOMS: ['id', 'name', 'topic', 'visibility', 'members', 'owner', 'kind'],
   MEMBERS: ['user', 'sysop', 'op', 'roleColor', 'roleName', 'status', 'statusText', 'label', 'active', 'lastActive'],
-  HISTORY: ['seq', 'id', 'user', 'at', 'replyTo', 'threadId', 'roleColor', 'text', 'label'],
+  /** `edited` (appended): epoch second of the last edit, 0 = never; DM rows 0. Readers go by position, so older clients ignore it. */
+  HISTORY: ['seq', 'id', 'user', 'at', 'replyTo', 'threadId', 'roleColor', 'text', 'label', 'edited'],
   EVENTS: ['seq', 'type', 'room', 'user', 'ref', 'at', 'roleColor', 'text', 'replyTo', 'label', 'board'],
   REACTIONS: ['emoji', 'count', 'mine'],
   WHO: ['user', 'room', 'sysop', 'roleColor', 'idleSeconds', 'status', 'statusText', 'label'],
