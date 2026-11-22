@@ -910,7 +910,7 @@ export function renameRoom(db: Database.Database, ctx: ChatCtx, id: string, b: B
 
 /** POST /rooms/:id/typing {text}: the caller's whole input buffer ('' = stopped). Members only; text is trimmed to 200 characters. */
 export const TYPING_TEXT_MAX = 200;
-/** Minimum ms between typing previews from one caller: a preview per keystroke fans a repaint out to every room member, so the hub forwards at most one while typing is ongoing. Start (first text) and stop ('') always go through at once. */
+/** Minimum ms between typing previews from one caller: a preview per keystroke fans a repaint out to every room member, so the hub drops an identical repeat (a keepalive) inside the window. A changed buffer always goes through at once; the web client throttles its own sends. */
 export const TYPING_PREVIEW_MIN_MS = 2000;
 /** Last typing preview per room+user, so repeats inside the window are dropped. */
 const typingLast = new Map<string, { text: string; at: number }>();
@@ -922,7 +922,7 @@ export function setTyping(db: Database.Database, ctx: ChatCtx, id: string, b: Bo
     const prev = typingLast.get(`${room.id}\n${ctx.user}`);
     const now = Date.now();
     touchActivity(db, ctx.user);
-    if (prev && prev.text !== '' && now - prev.at < TYPING_PREVIEW_MIN_MS) return;
+    if (prev && prev.text === text && now - prev.at < TYPING_PREVIEW_MIN_MS) return;
     typingLast.set(`${room.id}\n${ctx.user}`, { text, at: now });
     if (typingLast.size > 2000) {
       const cutoff = now - 5 * 60 * 1000;
@@ -931,7 +931,9 @@ export function setTyping(db: Database.Database, ctx: ChatCtx, id: string, b: Bo
   } else {
     typingLast.delete(`${room.id}\n${ctx.user}`);
   }
-  emitEvent(db, { type: 'typing', roomId: id, user: ctx.user, text });
+  // `client` (a per-tab id) rides in the event ref, so one user's other tab can tell its own echo apart.
+  const client = typeof b.client === 'string' ? b.client.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) : '';
+  emitEvent(db, { type: 'typing', roomId: id, user: ctx.user, text, ref: client });
 }
 
 /** The room's message of the day (the TS door's /motd): moderators and the owner only, empty clears it. */

@@ -37,7 +37,7 @@ function typingText(user: string): string | null {
 }
 
 describe('typing throttle', () => {
-  it('emits start, drops repeats inside the window, always emits stop', async () => {
+  it('emits start, forwards a changed buffer at once, always emits stop', async () => {
     const sys = await login(fx.auth, 'sys', true);
     const made = await call(sys, 'post', '/rooms').send({ name: 'lobby' });
     expect(made.status).toBe(201);
@@ -48,9 +48,26 @@ describe('typing throttle', () => {
     expect((await call(alice, 'post', `/rooms/${room}/typing`).send({ text: 'h' })).status).toBe(200);
     expect(typingText('alice@UPROUGH')).toBe('h');
     expect((await call(alice, 'post', `/rooms/${room}/typing`).send({ text: 'he' })).status).toBe(200);
-    expect(typingText('alice@UPROUGH')).toBe('h');
+    expect(typingText('alice@UPROUGH')).toBe('he');
     expect((await call(alice, 'post', `/rooms/${room}/typing`).send({ text: '' })).status).toBe(200);
     expect(typingText('alice@UPROUGH')).toBe('');
+  });
+
+  it('drops an identical repeat inside the window and carries the client id as the event ref', async () => {
+    const sys = await login(fx.auth, 'sys', true);
+    const made = await call(sys, 'post', '/rooms').send({ name: 'lobby' });
+    const room = made.body.id as string;
+    const alice = await login(fx.auth, 'alice');
+    expect((await call(alice, 'post', `/rooms/${room}/join`)).status).toBe(200);
+    const ref = () => withAchievementsDb(fx.ach, (db) =>
+      (db.prepare("SELECT ref FROM chat_events WHERE type = 'typing' AND user = ?").get('alice@UPROUGH') as { ref: string }).ref);
+
+    await call(alice, 'post', `/rooms/${room}/typing`).send({ text: 'hi', client: 'tab-A' });
+    expect(ref()).toBe('tab-A');
+    await call(alice, 'post', `/rooms/${room}/typing`).send({ text: 'hi', client: 'tab-B' });
+    expect(ref()).toBe('tab-A');
+    await call(alice, 'post', `/rooms/${room}/typing`).send({ text: 'hi!', client: 'bad id/<x>' });
+    expect(ref()).toBe('badidx');
   });
 
   it('emits again after the window', async () => {
