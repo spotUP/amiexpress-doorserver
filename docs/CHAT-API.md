@@ -184,9 +184,10 @@ Formats and their fields, in order:
 
 - ROOMS: `id|name|topic|visibility|members|owner|kind` (kind: `text`, `voice` or `art`)
 - MEMBERS: `user|sysop|op|roleColor|roleName|status|statusText|label|active|lastActive` (`active` is `1` when the member holds a live session and typed or sent within the last 10 minutes, the hub's active window: admin panel setting, else `CHAT_ACTIVE_WINDOW` seconds; `lastActive` the epoch second of that last typing or message, `0` never)
-- HISTORY: `seq|id|user|at|replyTo|threadId|roleColor|text|label|edited` (`edited` is the epoch second of the
+- HISTORY: `seq|id|user|at|replyTo|threadId|roleColor|text|label|edited|reactions` (`edited` is the epoch second of the
   message's last edit, 0 = never edited; DM rows are always 0. Appended column: a client that reads by
-  position and ignores extra fields is unaffected)
+  position and ignores extra fields is unaffected. `reactions` is `emoji:count:mine` items joined by `,`,
+  `mine` 1 when the caller reacted, else 0; empty when none; DM rows are always empty)
 - EVENTS: `seq|type|room|user|ref|at|roleColor|text|replyTo|label|board` (`replyTo` is the
   message id a `message` event answers, empty otherwise; `board` is the board a
   `message` or `file_shared` came from, upper-cased, empty otherwise: a linked
@@ -272,8 +273,8 @@ zed@FRIEND|0|0|||busy|deploying|zed|0|0
 
 ```text example HISTORY
 HISTORY|1|410|2
-409|m1a2b3c4d5e6|spot@UPROUGH|1762500000|||11|Hello everybody|spot|0
-410|m6e5d4c3b2a1|zed@DISCORD|1762500005|m1a2b3c4d5e6||0|Hi spot! [Discord]|zed|1762500090
+409|m1a2b3c4d5e6|spot@UPROUGH|1762500000|||11|Hello everybody|spot|0|
+410|m6e5d4c3b2a1|zed@DISCORD|1762500005|m1a2b3c4d5e6||0|Hi spot! [Discord]|zed|1762500090|x:2:1,y:1:0
 ```
 
 ```text example EVENTS

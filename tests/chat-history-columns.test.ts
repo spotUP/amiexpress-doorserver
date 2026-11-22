@@ -30,13 +30,19 @@ describe('history appended columns', () => {
     const m1 = (await call('post', `/rooms/${id}/messages`, a).send({ content: 'one', clientId: 'c1' })).body.id as string;
     await call('post', `/rooms/${id}/messages`, a).send({ content: 'two', clientId: 'c2' });
     await call('put', `/messages/${m1}`, a).send({ content: 'one!' });
+    await call('post', `/messages/${m1}/react`, a).send({ emoji: 'x' });
+    await call('post', `/messages/${m1}/react`, b).send({ emoji: 'x' });
+    await call('post', `/messages/${m1}/react`, b).send({ emoji: 'y' });
 
     const width = CHAT_TEXT_FORMATS.HISTORY.length;
     const forA = rows((await call('get', `/rooms/${id}/history.txt`, a)).text);
     expect(forA[0]).toHaveLength(width);
     expect(forA[0][7]).toBe('one!');
     expect(Number(forA[0][9])).toBeGreaterThan(0);
-    expect(forA[1][9]).toBe('0');
+    expect(forA[0][10]).toBe('x:2:1,y:1:0');
+    expect(forA[1].slice(9)).toEqual(['0', '']);
+    const forB = rows((await call('get', `/rooms/${id}/history.txt`, b)).text);
+    expect(forB[0][10]).toBe('x:2:1,y:1:1');
   });
 
   it('DM rows keep the width with empty extras', async () => {
@@ -46,6 +52,6 @@ describe('history appended columns', () => {
     const tid = ((await call('get', '/dm.txt', b)).text.split('\r\n')[1] ?? '').split('|')[0];
     const h = rows((await call('get', `/dm/${tid}/history.txt`, b)).text);
     expect(h[0]).toHaveLength(CHAT_TEXT_FORMATS.HISTORY.length);
-    expect(h[0][9]).toBe('0');
+    expect(h[0].slice(9)).toEqual(['0', '']);
   });
 });

@@ -598,6 +598,21 @@ export function reactionRows(db: Database.Database, ctx: ChatCtx, id: string): {
   return rows.map((r) => ({ emoji: r.emoji, count: r.n, mine: r.mine === 1 }));
 }
 
+/** `emoji:count:mine` items joined by `,` per message id, for the HISTORY reactions column; ids without reactions are absent. Same grouping and order as reactionRows. */
+export function reactionSummaries(db: Database.Database, user: string, ids: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  if (ids.length === 0) return out;
+  const rows = db
+    .prepare(`SELECT message_id, emoji, COUNT(*) AS n, MAX(CASE WHEN user = ? THEN 1 ELSE 0 END) AS mine FROM chat_reactions WHERE message_id IN (${ids.map(() => '?').join(',')}) GROUP BY message_id, emoji ORDER BY MIN(at), emoji`)
+    .all(user, ...ids) as { message_id: string; emoji: string; n: number; mine: number }[];
+  for (const r of rows) {
+    const item = `${r.emoji}:${r.n}:${r.mine}`;
+    const prev = out.get(r.message_id);
+    out.set(r.message_id, prev === undefined ? item : `${prev},${item}`);
+  }
+  return out;
+}
+
 // ---- direct messages ----
 
 export function dmThreadId(a: string, b: string): string {

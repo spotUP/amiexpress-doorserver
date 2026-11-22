@@ -262,16 +262,17 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     });
     sendText(res, renderText('MEMBERS', out.rev, out.rows));
   });
-  /** HISTORY rows with the D7 label column, ` [Discord]` marker and trailing `edited` column (epoch second of the last edit, 0 = never); `present` adds the room's members to the clash set. */
-  const historyRows = (db: Database.Database, recs: store.HistoryRec[], present: string[]): (string | number)[][] => {
+  /** HISTORY rows with the D7 label column, ` [Discord]` marker and trailing `edited` (epoch second of the last edit, 0 = never) and `reactions` (`emoji:count:mine` items joined by `,`, seen from `user`) columns; `present` adds the room's members to the clash set. */
+  const historyRows = (db: Database.Database, user: string, recs: store.HistoryRec[], present: string[]): (string | number)[][] => {
+    const reacts = store.reactionSummaries(db, user, recs.map((h) => h.id));
     const cache = new Map<string, string>();
     const labels = displayLabels([...recs.map((h) => h.user), ...present], botUsers(db));
-    return recs.map((h) => [h.seq, h.id, h.user, h.at, h.replyTo, h.threadId, roleColor(db, cache, h.user), markOrigin(h.user, h.text), labels.get(h.user) ?? h.user, h.editedAt]);
+    return recs.map((h) => [h.seq, h.id, h.user, h.at, h.replyTo, h.threadId, roleColor(db, cache, h.user), markOrigin(h.user, h.text), labels.get(h.user) ?? h.user, h.editedAt, reacts.get(h.id) ?? '']);
   };
   const historyText = (fetch: (db: Database.Database, ctx: ChatCtx) => { recs: store.HistoryRec[]; rooms: string[] }) => (req: Request, res: Response) => {
     const out = run(req, false, (db, ctx) => {
       const got = fetch(db, ctx);
-      return { rev: headSeq(db), rows: historyRows(db, got.recs, store.memberUsers(db, got.rooms)) };
+      return { rev: headSeq(db), rows: historyRows(db, ctx.user, got.recs, store.memberUsers(db, got.rooms)) };
     });
     sendText(res, renderText('HISTORY', out.rev, out.rows));
   };
@@ -362,7 +363,7 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     res.status(201).json(runAs(req, (db, ctx) => store.postDmGroup(db, ctx, body(req))));
   });
   router.get('/dm/:threadId/history.txt', (req: Request, res: Response) => {
-    const out = runAs(req, (db, ctx) => ({ rev: headSeq(db), rows: historyRows(db, store.dmHistory(db, ctx, p(req, 'threadId'), req.query), []) }));
+    const out = runAs(req, (db, ctx) => ({ rev: headSeq(db), rows: historyRows(db, ctx.user, store.dmHistory(db, ctx, p(req, 'threadId'), req.query), []) }));
     sendText(res, renderText('HISTORY', out.rev, out.rows));
   });
 
