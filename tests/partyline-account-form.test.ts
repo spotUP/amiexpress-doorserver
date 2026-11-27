@@ -97,6 +97,18 @@ describe('account form', () => {
     expect(screen()).toMatch(/Password again: \*{4}$/m);
   });
 
+  it('skips mouse reports anywhere in a chunk: they never reach the password field', () => {
+    const register = jest.fn((_r: RegisterViaBoardRequest) => accountReply('spot'));
+    const { type, done } = form({ register });
+    type('r');
+    type('\r\r\r\r');
+    // SGR hover + click, an X10 click and an arrow key, mid-chunk between typed letters.
+    type('hun\x1b[<35;10;5M\x1b[<0;10;5Mter\x1b[M #!22\x1b[A\r');
+    type('hunter22\r');
+    expect(register).toHaveBeenCalledWith(expect.objectContaining({ password: 'hunter22' }));
+    expect(done).toHaveBeenCalled();
+  });
+
   it('refuses mismatched passwords without calling register', () => {
     const register = jest.fn(() => accountReply('spot'));
     const { type, screen } = form({ register });

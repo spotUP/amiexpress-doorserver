@@ -94,13 +94,27 @@ export class AccountForm implements PartylineScreen {
   resize(): void { /* full repaint each time */ }
 
   input(bytes: Buffer): void {
-    // An escape sequence (arrow keys) arrives as one chunk: a lone ESC is the Esc key, anything longer is ignored.
-    if (bytes[0] === 0x1b) {
-      if (bytes.length === 1) this.escape();
+    // A bare ESC is the Esc key; any other escape sequence (arrows, SGR/urxvt/X10 mouse reports) is
+    // skipped whole wherever it sits in the chunk, so a mouse report never types into a field.
+    // shortcut: a sequence split across two chunks types its tail; buffer the open sequence if a telnet client does that.
+    if (bytes.length === 1 && bytes[0] === 0x1b) {
+      this.escape();
       this.info.markDirty();
       return;
     }
-    for (const b of bytes) {
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes[i];
+      if (b === 0x1b) {
+        const next = bytes[i + 1];
+        if (next === 0x5b && bytes[i + 2] === 0x4d) i += 5; // X10 mouse: ESC [ M Cb Cx Cy
+        else if (next === 0x5b) { // CSI (SGR mouse ESC [ < .. M|m included) up to its final byte
+          i += 2;
+          while (i < bytes.length && (bytes[i] < 0x40 || bytes[i] > 0x7e)) i++;
+        }
+        else if (next === 0x4f) i += 2; // SS3 key: ESC O x
+        else i += 1; // Alt+key: ESC and its next byte
+        continue;
+      }
       if (this.mode === 'choose') this.choose(String.fromCharCode(b).toLowerCase());
       else if (b === 0x0d) this.enter();
       else if (b === 0x08 || b === 0x7f) this.edit((v) => v.slice(0, -1));
