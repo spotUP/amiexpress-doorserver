@@ -43,6 +43,7 @@ its own sysops). A handle is 1 to 32 characters with no whitespace, `|` or `@`.
 | POST | `/accounts/login` | no key; body `{handle, password}`; reply `{account, token}`; 401 on a wrong handle or password |
 | POST | `/accounts/password-reset/request` | no key; body `{email}`; always 204; mails a 6-character code |
 | POST | `/accounts/password-reset/confirm` | no key; body `{email, code, password}`; 204; 400 `bad_code` |
+| POST | `/accounts/me/password` | Account token; body `{oldPassword, newPassword}`; reply `{account, token}` with a fresh token (all older tokens end); 401 `unauthorized` on a wrong old password, 401 `unauthenticated` with no token |
 | POST | `/accounts/:id/password` | global admin only; body `{password}`; 204 |
 | POST | `/accounts/register-via-board` | board key; body `{bbs_user, handle, password, email?, realname?, location?, sysop?, client?}`; creates the account and the link, claims the old `bbs_user@BOARD` rows; reply `{account, sid, user, expiresIn, activeWindow}` |
 | POST | `/accounts/link-via-board` | board key; body `{bbs_user, handle, password}`; checks the account's password, links, claims; same reply |

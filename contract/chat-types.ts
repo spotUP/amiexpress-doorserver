@@ -323,6 +323,11 @@ export interface PasswordResetConfirmRequest {
   code: string;
   password: string;
 }
+/** POST /accounts/me/password (Account token). Reply AccountAuthReply with a fresh token (older tokens end); 401 `unauthorized` on a wrong old password. */
+export interface ChangePasswordRequest {
+  oldPassword: string;
+  newPassword: string;
+}
 /** POST /accounts/:id/password. Global admin only (a global-admin Account token, or the hub's X-Admin-Token). 204. */
 export interface AdminPasswordRequest {
   password: string;

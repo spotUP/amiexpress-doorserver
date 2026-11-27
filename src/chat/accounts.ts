@@ -163,6 +163,15 @@ export function setPassword(db: Database.Database, accountId: number, password: 
   db.prepare('DELETE FROM account_reset_codes WHERE account_id = ?').run(accountId);
 }
 
+/** Self-service change: the old password must match; every older token ends and a fresh one is returned. */
+export function changePassword(db: Database.Database, account: AccountRow, oldPassword: unknown, newPassword: unknown): string {
+  if (typeof oldPassword !== 'string' || account.pw_hash === '' || !verifyPassword(oldPassword, account.pw_hash)) {
+    throw new SurfaceError('unauthorized', 401, 'wrong password');
+  }
+  setPassword(db, account.id, newPassword);
+  return issueToken(db, account.id);
+}
+
 /** Mail a reset code when the address has an account; the caller answers 204 either way. */
 export function requestPasswordReset(db: Database.Database, email: unknown): void {
   if (typeof email !== 'string' || !isEmail(email)) return;

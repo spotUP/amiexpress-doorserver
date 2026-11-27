@@ -8,7 +8,7 @@
  * the rules live in store.ts, permissions.ts and roles.ts.
  */
 import express, { NextFunction, Request, Response } from 'express';
-import { CHAT_CONTRACT_VERSION, CHAT_LIMITS } from '../../contract/chat-types';
+import { CHAT_CONTRACT_VERSION, CHAT_LIMITS, type AccountAuthReply } from '../../contract/chat-types';
 import { verifyToken } from '../auth';
 import type { ServerConfig } from '../config';
 import { openDb } from '../db';
@@ -95,7 +95,8 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     res.status(204).end();
   });
   // D8: an account without email is reset by a global admin (or the hub's own admin token).
-  router.post('/accounts/:id/password', (req: Request, res: Response) => {
+  router.post('/accounts/:id/password', (req: Request, res: Response, next: NextFunction) => {
+    if (req.params.id === 'me') return next(); // the self-service change below, after the auth middleware
     const caller = accountOf(req);
     if (!isAdmin(req) && !(caller && accounts.isGlobalAdmin(chat, caller.handle))) {
       throw new SurfaceError('forbidden', 403, 'global admin only');
@@ -116,6 +117,19 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     req.account = account;
     req.board = { id: '', name: '', suspended: false };
     next();
+  });
+  // Self-service change: an Account token, or a board session of a linked BBS user (its user key is the bare account handle; the /api/chat gateway).
+  router.post('/accounts/me/password', (req: AccountRequest, res: Response) => {
+    const change = (db: Database.Database, account: accounts.AccountRow | null): AccountAuthReply => {
+      if (!account) throw new SurfaceError('not_found', 404, 'this BBS user has no Partyline account');
+      charge([{ key: `acct:pwchange:${account.id}`, limit: { max: 10, windowSeconds: 3600 } }]);
+      const token = accounts.changePassword(db, account, body(req).oldPassword, body(req).newPassword);
+      return { account: accounts.toAccount(chat, account), token };
+    };
+    const account = req.account;
+    res.json(account
+      ? withAchievementsDb(ach, (db) => db.transaction(() => change(db, account))())
+      : run(req, true, (db, ctx) => change(db, ctx.user.includes('@') ? null : accounts.accountByHandle(db, ctx.user))));
   });
   /** The board a board-only call came from; an account token is not a board. */
   const boardOf = (req: Request): string => {

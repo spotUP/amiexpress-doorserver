@@ -131,6 +131,31 @@ describe('Partyline accounts', () => {
     expect((await anon('/accounts/login', { handle: 'spot', password: 'another one' })).status).toBe(200);
   });
 
+  it('an account changes its own password with the old one and gets a fresh token (sysop 2026-11-27)', async () => {
+    const spot = (await anon('/accounts/register', { handle: 'Spot', password: PW })).body;
+    const path = '/accounts/me/password';
+    expect((await anon(path, { oldPassword: PW, newPassword: 'another one' })).status).toBe(401);
+    const wrong = await post(path, { oldPassword: 'not the password', newPassword: 'another one' }, `Account ${spot.token}`);
+    expect(wrong.status).toBe(401);
+    expect(wrong.body.error).toBe('unauthorized');
+    const ok = await post(path, { oldPassword: PW, newPassword: 'another one' }, `Account ${spot.token}`);
+    expect(ok.status).toBe(200);
+    expect(ok.body.account.handle).toBe('Spot');
+    expect((await post('/sessions', {}, `Account ${spot.token}`)).status).toBe(401);
+    expect((await post('/sessions', {}, `Account ${ok.body.token}`)).status).not.toBe(401);
+    expect((await anon('/accounts/login', { handle: 'spot', password: PW })).status).toBe(401);
+    expect((await anon('/accounts/login', { handle: 'spot', password: 'another one' })).status).toBe(200);
+  });
+
+  it('a board session of a linked BBS user changes its account password (the /api/chat gateway path)', async () => {
+    const sid = (await post('/accounts/register-via-board', { bbs_user: 'johan', handle: 'Spot', password: PW })).body.sid as string;
+    expect((await api('post', '/accounts/me/password', sid).send({ oldPassword: 'nope', newPassword: 'another one' })).status).toBe(401);
+    expect((await api('post', '/accounts/me/password', sid).send({ oldPassword: PW, newPassword: 'another one' })).status).toBe(200);
+    expect((await anon('/accounts/login', { handle: 'spot', password: 'another one' })).status).toBe(200);
+    const unlinked = (await post('/sessions', { handle: 'alice' })).body.sid as string;
+    expect((await api('post', '/accounts/me/password', unlinked).send({ oldPassword: PW, newPassword: 'another one' })).status).toBe(404);
+  });
+
   it('a wrong link password claims nothing; the right one rekeys u@BOARD and keeps the newest of a clash', async () => {
     const acct = `Account ${(await anon('/accounts/register', { handle: 'Spot', password: PW })).body.token as string}`;
     const mine = (await post('/sessions', {}, acct)).body.sid as string;
