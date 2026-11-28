@@ -797,6 +797,11 @@ export class HubScreen implements PartylineScreen {
         // A terminal cannot play it: name it so the caller knows to watch in web chat.
         else if (kind === 'video') m.addLine(newLine(SYSTEM, '', '', `${e.user.slice(0, 30)} shared a video: ${name.slice(0, 60)} (watch in web chat)  #${this.shared.length} [VIDEO] ${name.slice(0, 60)}`));
       }
+    } else if (e.type === 'discord_mirror') {
+      // Same wording and audience as livechat-host.ts and the board bridge: this board's other callers;
+      // the switcher already got "Discord mirror is ON for this board." from /discord.
+      if (!m.isSelf(e.user) && e.ref.toUpperCase() === this.info.boardId.toUpperCase())
+        m.addLine(newLine(SYSTEM, '', '', `Discord mirror switched ${e.text === '1' ? 'ON' : 'OFF'} for ${e.ref.toUpperCase()}.`));
     } else if (e.type === 'topic' && inRoom) {
       m.paneLabel = `${m.room.slice(0, 40)} - ${e.text.slice(0, 50)}`;
       m.addLine(newLine(SYSTEM, '', '', `${(e.user || 'Someone').slice(0, 24)} set the topic: ${e.text.slice(0, 200)}`));
