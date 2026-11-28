@@ -565,11 +565,18 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     let start = 0;
     let end = dl.size - 1;
     let status = 200;
-    const m = /^bytes=(\d+)-(\d*)$/.exec(String(req.headers.range ?? ''));
-    if (m) {
-      start = Number(m[1]);
-      if (m[2]) end = Math.min(Number(m[2]), dl.size - 1);
-      if (start > end || start >= dl.size) {
+    // RFC 9110 14.1.2: a-b, a- and suffix -n; a malformed or a>b header is ignored (full 200), only an
+    // unsatisfiable one (a >= size, -0) is 416. Multi-range lists are ignored too.
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+    const valid = m !== null && (m[1] !== '' || m[2] !== '') && (m[1] === '' || m[2] === '' || Number(m[1]) <= Number(m[2]));
+    if (m && valid) {
+      if (m[1] === '') {
+        start = Math.max(0, dl.size - Number(m[2]));
+      } else {
+        start = Number(m[1]);
+        if (m[2]) end = Math.min(Number(m[2]), dl.size - 1);
+      }
+      if (start >= dl.size || (m[1] === '' && Number(m[2]) === 0)) {
         res.status(416).set('Content-Range', `bytes */${dl.size}`).json({ error: 'bad_request', detail: 'range not satisfiable' });
         return;
       }

@@ -125,6 +125,42 @@ describe('chat files', () => {
     expect(binary(res).toString()).toBe('2345');
   });
 
+  it('Range forms: a-, suffix -n, unsatisfiable 416, malformed or a>b ignored', async () => {
+    const a = await login('alice');
+    const r = await room(a);
+    const id = await upload(a, r, 'r.txt', Buffer.from('0123456789'));
+    const get = (range: string) => bin(call('get', `/files/${id}`, a).set('Range', range));
+    const open = await get('bytes=7-');
+    expect([open.status, open.headers['content-range'], binary(open).toString()]).toEqual([206, 'bytes 7-9/10', '789']);
+    const clamp = await get('bytes=8-99');
+    expect([clamp.status, clamp.headers['content-range'], binary(clamp).toString()]).toEqual([206, 'bytes 8-9/10', '89']);
+    const suffix = await get('bytes=-3');
+    expect([suffix.status, suffix.headers['content-range'], binary(suffix).toString()]).toEqual([206, 'bytes 7-9/10', '789']);
+    const bigSuffix = await get('bytes=-50');
+    expect([bigSuffix.status, bigSuffix.headers['content-range'], binary(bigSuffix).toString()]).toEqual([206, 'bytes 0-9/10', '0123456789']);
+    for (const bad of ['bytes=10-', 'bytes=10-12', 'bytes=-0']) {
+      const res = await get(bad);
+      expect([bad, res.status, res.headers['content-range']]).toEqual([bad, 416, 'bytes */10']);
+    }
+    for (const ignored of ['bytes=5-2', 'bytes=-', 'items=0-1', 'bytes=0-1,4-5', 'garbage']) {
+      const res = await get(ignored);
+      expect([ignored, res.status, res.headers['content-range'], binary(res).toString()]).toEqual([ignored, 200, undefined, '0123456789']);
+    }
+  });
+
+  it('a non-member gets 403 on the room files list; a member sees the file', async () => {
+    const a = await login('alice');
+    const b = await login('bob');
+    const r = await room(a);
+    await upload(a, r, 'm.txt', Buffer.from('hi'));
+    const out = await call('get', `/rooms/${r}/files`, b);
+    expect(out.status).toBe(403);
+    expect(JSON.stringify(out.body)).not.toContain('m.txt');
+    const mine = await call('get', `/rooms/${r}/files`, a);
+    expect(mine.status).toBe(200);
+    expect(JSON.stringify(mine.body)).toContain('m.txt');
+  });
+
   it('quota: charged on begin, refunded on cancel (per-user daily quota)', async () => {
     const a = await login('alice');
     const size = CHAT_LIMITS.videoMaxBytes;
