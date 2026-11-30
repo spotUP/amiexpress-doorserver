@@ -44,7 +44,7 @@ describe('room delete route', () => {
     expect(rows).toHaveLength(1);
     // seq|type|room|user|ref|at|roleColor|text|replyTo
     expect(rows[0][2]).toBe(id);
-    expect(rows[0][3]).toBe('alice');
+    expect(rows[0][3]).toBe('alice@UPROUGH');
     expect(rows[0][7]).toBe('doomed');
   });
 
