@@ -59,7 +59,7 @@ const SHOW_ERROR: Partial<Record<string, string>> = {
   too_long: 'Message too long.',
   rate_limited: 'Slow down a moment.',
   forbidden: 'Not allowed.',
-  conflict: 'Already sent.',
+  // no conflict entry: every hub 409 is a name, link or upload clash, so its own reason says more than livechat.c's "Already sent."
 };
 
 /** ui_key.h codes. */
