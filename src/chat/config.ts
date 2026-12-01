@@ -49,6 +49,15 @@ export function _setChatClockForTests(fn: (() => number) | null): void {
   clock = fn ?? (() => Math.floor(Date.now() / 1000));
 }
 
+/**
+ * The board's MAX_PASSWORD_FAILS for the global accounts (express.e:1010): wrong passwords
+ * that lock an account. Accounts belong to no board, so the hub holds the one value;
+ * unset or not positive is -1, no cap, the board tooltype's own default.
+ */
+export function maxPasswordFails(): number {
+  return positiveInt(process.env.CHAT_MAX_PASSWORD_FAILS, -1);
+}
+
 /** Seconds a member stays active after typing or sending: the admin panel's setting, else CHAT_ACTIVE_WINDOW, else the contract default. */
 export function activeWindowSeconds(db: Database.Database): number {
   const row = db.prepare("SELECT value FROM chat_settings WHERE key = 'active_window_seconds'").get() as { value: string } | undefined;

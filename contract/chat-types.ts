@@ -308,7 +308,11 @@ export interface AccountAuthReply {
   account: Account;
   token: string;
 }
-/** POST /accounts/login (no key). 401 `unauthorized` on a wrong handle or password (same answer for both). */
+/**
+ * POST /accounts/login (no key). 401 `unauthorized` "Invalid username or password" on a wrong handle or
+ * password (same answer for both); a wrong password counts toward CHAT_MAX_PASSWORD_FAILS and locks the
+ * account there. 403 `forbidden` "That account cannot log on. ..." for a locked account's right password.
+ */
 export interface AccountLoginRequest {
   handle: string;
   password: string;

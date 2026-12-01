@@ -9,7 +9,7 @@ import { makeAchievementsFixture } from './achievements/helpers';
 import type { AchievementsFixture } from './achievements/helpers';
 import { createBoard } from '../src/achievements/boards';
 import { _stopChatSweepersForTests } from '../src/chat/sessions';
-import { TOKEN_TTL_SECONDS, USER_COLUMNS } from '../src/chat/accounts';
+import { TOKEN_TTL_SECONDS, USER_COLUMNS, setPassword } from '../src/chat/accounts';
 import { _setChatClockForTests } from '../src/chat/config';
 
 // scrypt (~100 ms per hash) dominates; under machine load a test of several hashes passes 5 s.
@@ -289,5 +289,52 @@ describe('account tokens (D10: 30 days sliding, a password change revokes all)',
     expect((await post(`/accounts/${spot.account.id}/password`, { password: 'another one' }, `Account ${root}`)).status).toBe(204);
     expect((await useToken(spot.token as string)).status).toBe(401);
     expect((await useToken(t2)).status).toBe(401);
+  });
+});
+
+describe('wrong passwords lock the account as LIVECHAT does (PL row 7, express.e:1008-1018)', () => {
+  beforeEach(() => { process.env.CHAT_MAX_PASSWORD_FAILS = '3'; });
+  afterEach(() => { delete process.env.CHAT_MAX_PASSWORD_FAILS; });
+  const login = (password: string) => anon('/accounts/login', { handle: 'Spot', password });
+
+  it('locks at the limit, refuses the right password while locked, and a reset unlocks', async () => {
+    await anon('/accounts/register', { handle: 'Spot', password: PW });
+    // A right password clears the count: two wrong, one right, two wrong more is still open.
+    for (const pw of ['bad 1', 'bad 2', PW, 'bad 3', 'bad 4']) await login(pw);
+    expect((await login(PW)).status).toBe(200);
+    for (let i = 0; i < 3; i++) {
+      const r = await login(`wrong ${i}`);
+      expect(r.status).toBe(401);
+      expect(r.body.detail).toBe('Invalid username or password');
+    }
+    const locked = await login(PW);
+    expect(locked.status).toBe(403);
+    expect(locked.body.detail).toBe('That account cannot log on. Call the board to find out why.');
+    // A link through a board meets the same lock, and a wrong password there is counted, not rolled back.
+    expect((await post('/accounts/link-via-board', { bbs_user: 'johan', handle: 'Spot', password: PW })).status).toBe(403);
+    // No time window: the lock holds until a password reset (admin or emailed code, both setPassword).
+    const db = fx.openAchievements();
+    try {
+      const spot = db.prepare("SELECT id FROM players WHERE handle = 'Spot'").get() as { id: number };
+      setPassword(db, spot.id, 'a new password');
+    } finally {
+      db.close();
+    }
+    expect((await login('a new password')).status).toBe(200);
+  });
+
+  it('counts a wrong link-via-board password toward the same lock', async () => {
+    await anon('/accounts/register', { handle: 'Spot', password: PW });
+    for (let i = 0; i < 3; i++) {
+      expect((await post('/accounts/link-via-board', { bbs_user: 'johan', handle: 'Spot', password: `wrong ${i}` })).status).toBe(401);
+    }
+    expect((await login(PW)).status).toBe(403);
+  });
+
+  it('with no limit set (the board default -1) wrong passwords never lock', async () => {
+    delete process.env.CHAT_MAX_PASSWORD_FAILS;
+    await anon('/accounts/register', { handle: 'Spot', password: PW });
+    for (let i = 0; i < 12; i++) expect((await login(`wrong ${i}`)).status).toBe(401);
+    expect((await login(PW)).status).toBe(200);
   });
 });

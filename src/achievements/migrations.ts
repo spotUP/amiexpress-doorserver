@@ -574,4 +574,12 @@ export const ACHIEVEMENTS_MIGRATIONS: Migration[] = [
       db.exec('ALTER TABLE chat_events ADD COLUMN origin_board TEXT');
     },
   },
+  {
+    version: 28,
+    name: 'accounts: wrong-password count and lock (LIVECHAT parity: express.e invalidAttempts / accountLocked)',
+    up: (db) => {
+      db.exec('ALTER TABLE players ADD COLUMN pw_fails INTEGER NOT NULL DEFAULT 0');
+      db.exec('ALTER TABLE players ADD COLUMN locked INTEGER NOT NULL DEFAULT 0');
+    },
+  },
 ];

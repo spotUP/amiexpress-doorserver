@@ -206,15 +206,19 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     res.status('needs_account' in out ? 200 : 201).json(out);
   });
   // ---- accounts through a board: the user types the password, the board only carries it ----
-  const viaBoard = (req: Request, res: Response, account: (db: Database.Database) => accounts.AccountRow): void => {
+  // `login` runs before the transaction: a refused password keeps its counted failure (loginAccount).
+  const viaBoard = (req: Request, res: Response, account: (db: Database.Database) => accounts.AccountRow, login = false): void => {
     const boardId = boardOf(req);
     if (!accounts.validBbsUser(body(req).bbs_user)) throw new SurfaceError('bad_request', 400, 'bbs_user is required');
-    const out = withAchievementsDb(ach, (db) => db.transaction(() => sessionViaBoard(db, chat, boardId, body(req), account(db)))());
+    const out = withAchievementsDb(ach, (db) => {
+      const checked = login ? account(db) : null;
+      return db.transaction(() => sessionViaBoard(db, chat, boardId, body(req), checked ?? account(db)))();
+    });
     res.status(201).json(out);
   };
   router.post('/accounts/register-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.registerAccount(db, body(req))));
   // Invariant 3: the link is made with the account's own password, whatever the board says.
-  router.post('/accounts/link-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.loginAccount(db, body(req).handle, body(req).password)));
+  router.post('/accounts/link-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.loginAccount(db, body(req).handle, body(req).password), true));
   router.delete('/sessions/current', (req: Request, res: Response) => {
     const sid = req.header('x-chat-session') ?? '';
     run(req, true, (db, ctx) => {

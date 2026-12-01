@@ -83,7 +83,11 @@ export function createPartylineServer(cfg: PartylineConfig, ach: AchievementsCon
   const accounts: AccountGateway | undefined = opts.accounts === true ? {
     open: (db, boardId, req) => boardSession(db, chat, boardId, req),
     register: (db, boardId, req) => sessionViaBoard(db, chat, boardId, req, registerAccount(db, req)),
-    link: (db, boardId, req) => sessionViaBoard(db, chat, boardId, req, loginAccount(db, req.handle, req.password)),
+    // The password check stays outside the transaction: a refusal keeps its counted failure.
+    link: (db, boardId, req) => {
+      const account = loginAccount(db, req.handle, req.password);
+      return db.transaction(() => sessionViaBoard(db, chat, boardId, req, account))();
+    },
   } : opts.accounts || undefined;
 
   const attach = (sock: Duplex, isTls: boolean): void => {

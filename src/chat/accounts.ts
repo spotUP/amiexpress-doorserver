@@ -17,9 +17,9 @@ import { hashPassword, verifyPassword } from '../auth';
 import { SurfaceError } from '../achievements/errors';
 import { queueMail } from '../achievements/mail';
 import { MAX_CODE_ATTEMPTS, emailKey, isEmail, newCode } from '../achievements/players';
-import { charge, chargeMail } from '../achievements/ratelimit';
+import { chargeMail } from '../achievements/ratelimit';
 import type { ChatConfig } from './config';
-import { nowSec } from './config';
+import { maxPasswordFails, nowSec } from './config';
 import { userOf, validHandle } from './sessions';
 import { dmThreadId } from './store';
 import { legacyRoleKey } from './roles';
@@ -115,14 +115,30 @@ export function registerAccount(
   return accountById(db, Number(info.lastInsertRowid)) as AccountRow;
 }
 
-/** Handle + password. Unknown handle, a bot, a password-less player and a wrong password all answer alike. */
+/** LIVECHAT's words (amiexpress-web chat-login.ts), one for an unknown handle and a wrong password alike. */
+export const LOGIN_BAD_CREDENTIALS = 'Invalid username or password';
+export const LOGIN_REFUSED = 'That account cannot log on. Call the board to find out why.';
+
+/**
+ * Handle + password, as LIVECHAT's chatLogin (express.e:1008-1018): a wrong password counts and
+ * locks the account at maxPasswordFails(); a right one clears the count; a locked account is
+ * refused 403 even with the right password until a password reset clears the lock (setPassword).
+ * Unknown handle, a bot, a password-less player and a wrong password all answer alike.
+ * Writes the count: callers must not run it inside a transaction that a refusal rolls back.
+ */
 export function loginAccount(db: Database.Database, handle: unknown, password: unknown): AccountRow {
-  const key = typeof handle === 'string' ? handle.toLowerCase().slice(0, 32) : '';
-  charge([{ key: `acct:login:${key}`, limit: { max: 10, windowSeconds: 300 } }]);
   const row = typeof handle === 'string' ? accountByHandle(db, handle) : null;
-  if (!row || row.bot === 1 || row.pw_hash === '' || typeof password !== 'string' || !verifyPassword(password, row.pw_hash)) {
-    throw new SurfaceError('unauthorized', 401, 'wrong handle or password');
+  if (!row || row.bot === 1 || row.pw_hash === '') throw new SurfaceError('unauthorized', 401, LOGIN_BAD_CREDENTIALS);
+  if (typeof password !== 'string' || !verifyPassword(password, row.pw_hash)) {
+    const max = maxPasswordFails();
+    // express zeroes the count as it locks, so an unlocked account starts afresh.
+    db.prepare('UPDATE players SET pw_fails = CASE WHEN ? > 0 AND pw_fails + 1 >= ? THEN 0 ELSE pw_fails + 1 END, locked = CASE WHEN ? > 0 AND pw_fails + 1 >= ? THEN 1 ELSE locked END WHERE id = ?')
+      .run(max, max, max, max, row.id);
+    throw new SurfaceError('unauthorized', 401, LOGIN_BAD_CREDENTIALS);
   }
+  db.prepare('UPDATE players SET pw_fails = 0 WHERE id = ? AND pw_fails <> 0').run(row.id);
+  const locked = db.prepare('SELECT locked FROM players WHERE id = ?').get(row.id) as { locked: number };
+  if (locked.locked === 1) throw new SurfaceError('forbidden', 403, LOGIN_REFUSED);
   return row;
 }
 
@@ -156,7 +172,8 @@ export function accountByToken(db: Database.Database, token: string): AccountRow
 /** Store a new password and end every token and reset code of the account. */
 export function setPassword(db: Database.Database, accountId: number, password: unknown): void {
   const hash = hashPassword(requirePassword(password));
-  if (db.prepare('UPDATE players SET pw_hash = ? WHERE id = ? AND bot = 0').run(hash, accountId).changes !== 1) {
+  // A new password is also the sysop's unlock (the hub has no account editor).
+  if (db.prepare('UPDATE players SET pw_hash = ?, pw_fails = 0, locked = 0 WHERE id = ? AND bot = 0').run(hash, accountId).changes !== 1) {
     throw new SurfaceError('not_found', 404, 'no such account');
   }
   db.prepare('DELETE FROM account_tokens WHERE account_id = ?').run(accountId);
