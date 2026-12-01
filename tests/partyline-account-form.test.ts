@@ -42,6 +42,17 @@ function form(over: Partial<AccountFormInfo> = {}) {
 }
 
 describe('account form', () => {
+  it('keeps every screen line inside 79 columns, the claim message and a 32-character taken handle included', () => {
+    const long = 'x'.repeat(32);
+    const { f, type, screen } = form({ reply: { ...needs, prefill: { handle: long }, handle_free: false } });
+    const widest = (): number => Math.max(...screen().replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').split('\r\n').map((l) => l.length));
+    expect(widest()).toBeLessThanOrEqual(79);
+    type('r');
+    (f as unknown as { message: string }).message = FORM_TEXT.claimCodeSent;
+    expect(widest()).toBeLessThanOrEqual(79);
+    expect(Object.values(FORM_TEXT).flatMap((t) => t.split('\n')).every((l) => l.length <= 78)).toBe(true);
+  });
+
   it('registers with the prefill and the password typed twice', () => {
     const register = jest.fn((_r: RegisterViaBoardRequest) => accountReply('spot'));
     const { type, done, screen } = form({ register });
@@ -168,7 +179,7 @@ describe('PLP login without an account link', () => {
       expect(parseKv((await next('W')).payload).get('resume')).toBe('');
       expect(accounts.open).toHaveBeenCalledWith(expect.anything(), fx.boardId, { bbs_user: 'spot', prefill: { handle: 'spot', realname: 'Johan', location: 'Sweden', email: undefined }, sysop: false, client: 'test/1' });
       const first = await screenText();
-      expect(first).toContain(FORM_TEXT.title);
+      expect(first).toContain(FORM_TEXT.title.split('\n')[1]);
       expect(first).toContain(FORM_TEXT.notBoardLogin);
       expect(screens).toHaveLength(0);
       sock.write(encodeFrame('K', 'l\rpartyon\r'));

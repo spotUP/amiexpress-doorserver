@@ -31,12 +31,13 @@ export interface AccountGateway {
 export const isNeedsAccount = (r: BoardSessionReply): r is NeedsAccountReply => 'needs_account' in r && r.needs_account === true;
 
 export const FORM_TEXT = {
-  title: 'Partyline needs an Up Rough account. One account for Partyline, achievements and doors on every board.',
+  // Every line fits 79 columns (an 80-column terminal wraps the 80th); '\n' starts a new screen line.
+  title: 'Partyline needs an Up Rough account.\nOne account for Partyline, achievements and doors on every board.',
   notBoardLogin: 'Your login on this board is not an Up Rough account. New here? Press R.',
-  choose: '[R] Register a new account   [L] Link an account you already have   [Q] Quit',
+  choose: '[R] Register a new account  [L] Link an account you already have  [Q] Quit',
   handleTaken: 'That handle is taken. Pick another handle.',
   emailTaken: 'That email is already used by another account.',
-  claimCodeSent: 'That email already has an Up Rough account with no password. We mailed it a code: type it to set this password. The account keeps its handle.',
+  claimCodeSent: 'That email has an Up Rough account with no password. We mailed it a code.\nType the code to set this password. The account keeps its handle.',
   badCode: 'That code is wrong or has expired. Esc and register again for a new one.',
   badHandle: 'A handle is 1-32 characters with no spaces, | or @.',
   badPassword: 'A password is 8-128 characters.',
@@ -209,10 +210,11 @@ export class AccountForm implements PartylineScreen {
   }
 
   render(): Buffer {
-    const lines = ['', ` ${FORM_TEXT.title}`, ` ${FORM_TEXT.notBoardLogin}`, ''];
+    const indent = (s: string) => s.split('\n').map((l) => ` ${l}`);
+    const lines = ['', ...indent(FORM_TEXT.title), ` ${FORM_TEXT.notBoardLogin}`, ''];
     if (this.mode === 'choose') {
       const h = this.info.reply.prefill.handle;
-      if (h) lines.push(this.info.reply.handle_free ? ` The handle ${h} is free.` : ` The handle ${h} is taken: link it if it is yours, or register another.`, '');
+      if (h) lines.push(this.info.reply.handle_free ? ` The handle ${h} is free.` : ` The handle ${h} is taken. Yours? Press L.`, '');
       lines.push(` ${FORM_TEXT.choose}`);
     } else {
       lines.push(this.mode !== 'link' ? ' Register a new Up Rough account (Esc goes back)' : ' Link an existing Up Rough account (Esc goes back)', '');
@@ -222,10 +224,11 @@ export class AccountForm implements PartylineScreen {
         lines.push(` ${f.label}: ${f.masked ? '*'.repeat(v.length) : v}`);
       });
     }
-    if (this.message) lines.push('', ` ${this.message}`);
+    const message = this.message ? indent(this.message) : [];
+    if (message.length) lines.push('', ...message);
     const out = `\x1b[H\x1b[2J${lines.join('\r\n')}`;
-    // The cursor ends at the field being typed: two lines up when a message (blank line + text) follows it.
-    const cursor = this.message && this.mode !== 'choose' ? `\x1b[2A\r\x1b[${this.fieldCol()}C` : '';
+    // The cursor ends at the field being typed: up past the blank line and every message line.
+    const cursor = message.length && this.mode !== 'choose' ? `\x1b[${message.length + 1}A\r\x1b[${this.fieldCol()}C` : '';
     return Buffer.from(out + cursor, 'latin1');
   }
 
