@@ -14,6 +14,7 @@ import type {
 } from '../../contract/chat-types';
 import { validHandle } from '../chat/sessions';
 import type { PartylineScreen, ScreenInfo } from './session';
+import { KeyDecoder, K_ENTER, K_ESC, MOUSE_OFF } from './ui/keys';
 
 /**
  * The account endpoints as the PLP session calls them in process, on its own store handle; each opens
@@ -101,34 +102,29 @@ export class AccountForm implements PartylineScreen {
 
   resize(): void { /* full repaint each time */ }
 
+  /** Keys through the board-wide decoder: mouse reports and arrows never type, even split across chunks. */
+  private readonly keys = new KeyDecoder({
+    key: (k) => this.key(k),
+    mouse: () => {},
+    legacyMouse: () => {},
+    // Alt+key (ESC and a key in one chunk): both dropped, not Esc then the key.
+    again: () => { this.escPending = false; },
+  });
+  private escPending = false;
+
   input(bytes: Buffer): void {
-    // A bare ESC is the Esc key; any other escape sequence (arrows, SGR/urxvt/X10 mouse reports) is
-    // skipped whole wherever it sits in the chunk, so a mouse report never types into a field.
-    // shortcut: a sequence split across two chunks types its tail; buffer the open sequence if a telnet client does that.
-    if (bytes.length === 1 && bytes[0] === 0x1b) {
-      this.escape();
-      this.info.markDirty();
-      return;
-    }
-    for (let i = 0; i < bytes.length; i++) {
-      const b = bytes[i];
-      if (b === 0x1b) {
-        const next = bytes[i + 1];
-        if (next === 0x5b && bytes[i + 2] === 0x4d) i += 5; // X10 mouse: ESC [ M Cb Cx Cy
-        else if (next === 0x5b) { // CSI (SGR mouse ESC [ < .. M|m included) up to its final byte
-          i += 2;
-          while (i < bytes.length && (bytes[i] < 0x40 || bytes[i] > 0x7e)) i++;
-        }
-        else if (next === 0x4f) i += 2; // SS3 key: ESC O x
-        else i += 1; // Alt+key: ESC and its next byte
-        continue;
-      }
-      if (this.mode === 'choose') this.choose(String.fromCharCode(b).toLowerCase());
-      else if (b === 0x0d) this.enter();
-      else if (b === 0x08 || b === 0x7f) this.edit((v) => v.slice(0, -1));
-      else if (b >= 0x20 && b !== 0x7f) this.edit((v) => (v.length < MAX_FIELD ? v + String.fromCharCode(b) : v));
-    }
+    for (const b of bytes.subarray(this.keys.begin(bytes))) this.keys.byte(b);
+    this.keys.end(bytes.length);
+    if (this.escPending) { this.escPending = false; this.escape(); }
     this.info.markDirty();
+  }
+
+  private key(k: number): void {
+    if (k === K_ESC) { this.escPending = true; return; }
+    if (this.mode === 'choose') { if (k < 0x100) this.choose(String.fromCharCode(k).toLowerCase()); }
+    else if (k === K_ENTER) this.enter();
+    else if (k === 0x08) this.edit((v) => v.slice(0, -1));
+    else if (k >= 0x20 && k < 0x100 && k !== 0x7f) this.edit((v) => (v.length < MAX_FIELD ? v + String.fromCharCode(k) : v));
   }
 
   private choose(k: string): void {
@@ -226,7 +222,8 @@ export class AccountForm implements PartylineScreen {
     }
     const message = this.message ? indent(this.message) : [];
     if (message.length) lines.push('', ...message);
-    const out = `\x1b[H\x1b[2J${lines.join('\r\n')}`;
+    // The form handles no mouse: modes a door or the chat left on would flood it with reports.
+    const out = `${this.info.hello.mouse ? MOUSE_OFF : ''}\x1b[H\x1b[2J${lines.join('\r\n')}`;
     // The cursor ends at the field being typed: up past the blank line and every message line.
     const cursor = message.length && this.mode !== 'choose' ? `\x1b[${message.length + 1}A\r\x1b[${this.fieldCol()}C` : '';
     return Buffer.from(out + cursor, 'latin1');

@@ -19,6 +19,7 @@ import { linkedAccount, LOGIN_REFUSED } from '../chat/accounts';
 import type { NeedsAccountReply } from '../../contract/chat-types';
 import { encodeFrame, FrameDecoder, FrameError, kvPayload, readAck, seqPayload } from './frames';
 import { AccountForm, isNeedsAccount } from './account-form';
+import { MOUSE_OFF } from './ui/keys';
 import type { AccountGateway } from './account-form';
 import { newNonce, parseHello, pickVersion, verifyAuth } from './auth';
 
@@ -195,7 +196,7 @@ export class PartylineSession {
   private fail(err: unknown): void {
     this.deps.log(`[ERROR] partyline ${this.id} ended: ${(err as Error)?.message ?? String(err)}`);
     if (this.state === 'closed') return;
-    this.send(PLP_HUB.OUTPUT, seqPayload(++this.seq, Buffer.from(`\r\n${SESSION_FAILED}\r\n`, 'latin1')));
+    this.send(PLP_HUB.OUTPUT, seqPayload(++this.seq, Buffer.from(`${this.hello?.mouse ? MOUSE_OFF : ''}\r\n${SESSION_FAILED}\r\n`, 'latin1')));
     this.bye('quit');
   }
 

@@ -129,6 +129,24 @@ describe('account form', () => {
     expect(done).toHaveBeenCalled();
   });
 
+  it('drops a mouse report split at any byte across two chunks: the field keeps only what was typed', () => {
+    const flood = '\x1b[<35;10;5M\x1b[<35;11;5M\x1b[M#*%\x1b[67;12;6M';
+    // From 2: an ESC alone in its chunk is the Esc key (no timer can tell it from a report's start).
+    for (let cut = 2; cut < flood.length; cut++) {
+      const { type, screen } = form();
+      type('r');
+      type('ab');
+      type(flood.slice(0, cut));
+      type(flood.slice(cut));
+      expect([cut, screen()]).toEqual([cut, expect.stringMatching(/Handle: spotab$/m)]);
+    }
+  });
+
+  it('turns every mouse mode off when it paints for a mouse terminal', () => {
+    const { screen } = form({ hello: { sysop: false, client: 'test/1', mouse: true } as ScreenInfo['hello'] });
+    expect(screen().startsWith('\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1006l')).toBe(true);
+  });
+
   it('refuses mismatched passwords without calling register', () => {
     const register = jest.fn(() => accountReply('spot'));
     const { type, screen } = form({ register });

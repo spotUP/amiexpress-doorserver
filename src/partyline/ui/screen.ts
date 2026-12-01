@@ -28,6 +28,8 @@ import { encodeKittyDelete, encodeKittyImage, encodeKittyPlace } from '../kitty-
 import type { KittyCrop } from '../kitty-encode';
 import type { Rect } from './overlays';
 import { M_FG } from './cells';
+import { KeyDecoder, MOUSE_OFF, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
+export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
 import { PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
@@ -62,23 +64,9 @@ const SHOW_ERROR: Partial<Record<string, string>> = {
   // no conflict entry: every hub 409 is a name, link or upload clash, so its own reason says more than livechat.c's "Already sent."
 };
 
-/** ui_key.h codes. */
-export const K_UP = 1000, K_DOWN = 1001, K_PGUP = 1002, K_PGDN = 1003, K_HOME = 1004, K_END = 1005, K_ENTER = 1006, K_ESC = 1007,
-  K_LEFT = 1008, K_RIGHT = 1009, K_BACKTAB = 1010, K_F1 = 1011, K_F2 = 1012, K_F3 = 1013, K_F4 = 1014, K_F5 = 1015, K_F6 = 1016, K_F7 = 1017, K_DEL = 1020,
-  K_SLEFT = 1021, K_SRIGHT = 1022, K_SHOME = 1023, K_SEND = 1024, K_SUP = 1025, K_SDOWN = 1026,
-  K_ALT_R = 1027, K_ALT_F = 1028, K_ALT_L = 1029;
 /** livechat.c typing clock (50 ticks/s there): idle tick, TS 400 ms throttle, TYPING_STALE_MS, cursor blink. */
 const TICK_MS = 50, TYPING_THROTTLE_MS = 400, TYPING_STALE_MS = 5000, TYPING_BLINK_MS = 530;
 
-const KEY_SEQ: Record<string, number> = {
-  '\x1b[A': K_UP, '\x1b[B': K_DOWN, '\x1b[C': K_RIGHT, '\x1b[D': K_LEFT, '\x1b[H': K_HOME, '\x1b[F': K_END,
-  '\x1b[5~': K_PGUP, '\x1b[6~': K_PGDN, '\x1bOP': K_F1, '\x1bOS': K_F4, '\x1b[14~': K_F4, '\x1b[Z': K_BACKTAB, '\x1b[1~': K_HOME, '\x1b[4~': K_END,
-  '\x1b[3~': K_DEL, '\x1b[15~': K_F5, '\x1br': K_ALT_R, '\x1bf': K_ALT_F, '\x1bl': K_ALT_L, // blessed M-r / M-f / M-l
-  '\x1bOQ': K_F2, '\x1b[12~': K_F2, '\x1bOR': K_F3, '\x1b[13~': K_F3, '\x1b[17~': K_F6, '\x1b[18~': K_F7,
-  // xterm shift forms (CSI 1;2X, the board's composed-key.ts) and rxvt's lower-case ones: the input selection (textbox.ts).
-  '\x1b[1;2D': K_SLEFT, '\x1b[d': K_SLEFT, '\x1b[1;2C': K_SRIGHT, '\x1b[c': K_SRIGHT, '\x1b[1;2H': K_SHOME, '\x1b[1;2F': K_SEND,
-  '\x1b[1;2A': K_SUP, '\x1b[a': K_SUP, '\x1b[1;2B': K_SDOWN, '\x1b[b': K_SDOWN,
-};
 
 export type ChatRun = <T>(write: boolean, fn: (db: Database.Database, ctx: ChatCtx) => T) => T;
 
@@ -922,33 +910,39 @@ export class HubScreen implements PartylineScreen {
     this.cells = new Cells(cols, rows);
   }
 
-  private esc = '';
+  private readonly keys = new KeyDecoder({
+    key: (k) => this.key(k),
+    mouse: (seq, press) => this.mouse(seq, press),
+    legacyMouse: (cb, col, row, release) => this.legacyMouse(cb, col, row, release),
+    again: (b) => this.input(Buffer.from([b])),
+  });
 
   /** Bytes to keys (ui_key.h codes): ESC [ A..D, ESC [5~ / [6~, H / F, CR, BS/DEL, Tab, printable latin1. */
   input(bytes: Buffer): void {
+    const chunk = bytes.length;
+    bytes = bytes.subarray(this.keys.begin(bytes));
     if (this.utf8) {
       // Text goes through the UTF-8 decoder; ESC and any bytes while an ESC
       // sequence is open stay raw so legacy X10 mouse coordinates (which can
       // carry high bytes) still reach the byte-level mouse parser.
       let at = 0;
       while (at < bytes.length && !this.quitting) {
-        if (this.esc !== '' || bytes[at] === 0x1b) {
-          this.inputByte(bytes[at++]);
+        if (this.keys.open || bytes[at] === 0x1b) {
+          this.keys.byte(bytes[at++]);
           continue;
         }
         let end = at;
         while (end < bytes.length && bytes[end] !== 0x1b) end++;
         for (const ch of this.decoder.write(bytes.subarray(at, end))) {
           const cp = ch.codePointAt(0) as number;
-          if (cp < 0x80) this.inputByte(cp);
+          if (cp < 0x80) this.keys.byte(cp);
           else this.insertChar(ch);
           if (this.quitting) break;
         }
         at = end;
       }
     } else this.inputBytes(bytes);
-    // shortcut: a chunk ending in a bare ESC is the Esc key (web terminals send it alone); a telnet client that splits ESC from '[' misreads, add a timer then.
-    if (this.esc === '\x1b' && !this.quitting) { this.esc = ''; this.key(K_ESC); }
+    if (!this.quitting) this.keys.end(chunk);
     if (!this.quitting) this.typingSync();
     this.info.markDirty();
   }
@@ -970,56 +964,12 @@ export class HubScreen implements PartylineScreen {
 
   private inputBytes(bytes: Buffer): void {
     for (const b of bytes) {
-      this.inputByte(b);
+      this.keys.byte(b);
       if (this.quitting) return;
     }
     this.info.markDirty();
   }
 
-  /** One byte through the ESC machine and into key(). */
-  private inputByte(b: number): void {
-    if (this.esc !== '') {
-      // X10 mouse (\x1b[M Cb Cx Cy): old terminals answer without SGR even
-      // after ?1006h; swallow the report as a click instead of typing it.
-      if (this.esc[1] === '[' && this.esc[2] === 'M') {
-        if (b === 0x1b) { this.esc = '\x1b'; return; }
-        this.esc += String.fromCharCode(b);
-        if (this.esc.length < 6) return;
-        const [cb, cx, cy] = [...this.esc].map((c) => c.charCodeAt(0)).slice(-3);
-        this.esc = '';
-        this.legacyMouse(cb, cx - 32, cy - 32, false);
-        return;
-      }
-      // urxvt mouse (\x1b[Cb;Cx;Cy M|m): same treatment on the M terminator.
-      if (b === 0x4d || b === 0x6d) {
-        const m = /^\x1b\[(\d+);(\d+);(\d+)$/.exec(this.esc);
-        if (m) {
-          this.esc = '';
-          this.legacyMouse(Number(m[1]), Number(m[2]), Number(m[3]), b === 0x6d);
-          return;
-        }
-      }
-      this.esc += String.fromCharCode(b);
-      if (this.esc.startsWith('\x1b[<')) { // SGR mouse report ESC [ < button ; col ; row M|m
-        if (b === 0x4d || b === 0x6d) { const e = this.esc; this.esc = ''; this.mouse(e, b === 0x4d); } else if (this.esc.length > 24) this.esc = '';
-        return;
-      }
-      const k = KEY_SEQ[this.esc];
-      // A urxvt mouse report (\x1b[Cb;Cx;Cy M) is longer than the key
-      // sequences the drop below assumes; while it still parses as digits
-      // and semicolons, wait for its M terminator instead of dropping it.
-      if (k === undefined && /^\x1b\[\d+(;\d*){0,2}$/.test(this.esc) && this.esc.length <= 16) return;
-      if (k !== undefined) { this.esc = ''; this.key(k); } else if (this.esc.length >= 4 || (this.esc.length >= 2 && this.esc[1] !== '[' && this.esc[1] !== 'O')) {
-        // shortcut: an unknown sequence is dropped whole; a lone Esc is seen only when the next byte is not '['.
-        const lone = this.esc.length === 2 && this.esc[1] !== '[' && this.esc[1] !== 'O';
-        this.esc = '';
-        if (lone) { this.key(K_ESC); this.input(Buffer.from([b])); }
-      }
-      return;
-    }
-    if (b === 0x1b) { this.esc = '\x1b'; return; }
-    this.key(b === 0x0d ? K_ENTER : b === 0x7f ? 8 : b);
-  }
 
   /**
    * X10 and urxvt both carry Cb = 32 + button (+ modifier/motion bits); low bits 3 without
@@ -1817,7 +1767,7 @@ export class HubScreen implements PartylineScreen {
 
   render(full: boolean): Buffer | RenderPart[] {
     // Leaving: hand the board a clean screen, as LIVECHAT's cleanup and every door exit do.
-    if (this.quitting) return Buffer.from((this.info.hello.mouse ? '\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1006l' : '') + '\x1b[0m\x1b[2J\x1b[H\x1b[?25h', 'latin1');
+    if (this.quitting) return Buffer.from((this.info.hello.mouse ? MOUSE_OFF : '') + '\x1b[0m\x1b[2J\x1b[H\x1b[?25h', 'latin1');
     if (full) { this.cells.invalidate(); for (const p of this.pics) if (p) p.at = ''; }
     // livechat.c present: the typing rows show the time of this frame (hhmm_now into typing_time).
     if (this.model.typing.length > 0) this.model.typingTime = stamp(Math.floor(Date.now() / 1000));
