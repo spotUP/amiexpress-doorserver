@@ -47,6 +47,9 @@ services:
       CHAT_FILES_DIR: ${CHAT_FILES_DIR:-/data/chat-files}
       # Partyline account handles (comma separated) that moderate every board's channels (D6).
       CHAT_GLOBAL_ADMINS: ${CHAT_GLOBAL_ADMINS:-}
+      # Wrong chat passwords before an account locks (src/chat/config.ts); unset is off.
+      # A federated board's /api/chat/login lands here, not on the board's own chathub.
+      CHAT_MAX_PASSWORD_FAILS: ${CHAT_MAX_PASSWORD_FAILS:-3}
       ACHIEVEMENTS_DB: ${ACHIEVEMENTS_DB:-}
       ACHIEVEMENTS_SMTP_URL: ${ACHIEVEMENTS_SMTP_URL:-}
       ACHIEVEMENTS_MAIL_FROM: ${ACHIEVEMENTS_MAIL_FROM:-}
