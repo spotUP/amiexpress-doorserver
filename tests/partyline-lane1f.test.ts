@@ -163,6 +163,17 @@ describe('hub screen lane 1f: Create Channel form, pick lists, stored theme', ()
     expect(screen.model.room).toBe('other');
   });
 
+  it('/list and the sidebar leave out board status feeds, like /join', () => {
+    key('/list\r');
+    const listed = screen.model.lines.map((l) => l.text).join('\n');
+    expect(listed).toContain('#uprough');
+    expect(listed).not.toContain('/status');
+    screen.fillSidebar();
+    const side = screen.model.side.map((r) => r.label);
+    expect(side.some((l) => l.includes('uprough'))).toBe(true);
+    expect(side.some((l) => l.includes('/status'))).toBe(false);
+  });
+
   it('Enter in the theme panel stores the theme; the next PL start loads it', () => {
     key('/theme\r'); key('\x1b[B'); key('\r');
     expect(screen.tryRun(false, (db, ctx) => getPrefs(db, ctx))?.theme).toBe(THEMES[1].id);

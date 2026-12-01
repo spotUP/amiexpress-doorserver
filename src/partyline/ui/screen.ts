@@ -606,7 +606,7 @@ export class HubScreen implements PartylineScreen {
     const side = [newSide(SIDE_HEAD, false, 'TEXT CHANNELS')];
     // LIVECHAT Pin Channel: pinned channels list first, in their joined order.
     const voice = data.all.filter((r) => r.kind === 'voice');
-    const text = data.all.filter((r) => r.kind !== 'voice').map((r) => ({ roomId: r.id, name: r.name, unread: data.unread.get(r.id) ?? 0 })); // sidebar-items-builder.ts: voice rooms list under VOICE CHANNELS only
+    const text = data.all.filter((r) => r.kind !== 'voice' && (!isStatusRoom(r.name) || r.id === this.roomId)).map((r) => ({ roomId: r.id, name: r.name, unread: data.unread.get(r.id) ?? 0 })); // sidebar-items-builder.ts: voice rooms list under VOICE CHANNELS only
     const rooms = [...text.filter((r) => this.pinned.has(r.roomId)), ...text.filter((r) => !this.pinned.has(r.roomId))];
     for (const r of rooms) {
       const it = newSide(SIDE_ROOM, r.roomId === this.roomId, r.name.slice(0, 36));

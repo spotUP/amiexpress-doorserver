@@ -10,6 +10,7 @@
  */
 import { addIgnore, archiveRoom, clearPresence, clearRoom, markUnread, createRoom, discordInvite, getDiscordMirror, listOwnDiscordJoins, requestDiscordJoin, findRoom, setDiscordMirror, deleteEmoji, deleteMessage, deleteRoom, editMessage, invite, listPins, pin, react, reactionRows, threadHistory, unreact, leaveRoom, listEmoji, listIgnores, listRooms, moderate, postDm, postDmGroup, profileOf, putEmoji, removeIgnore, setMode, setOp, setPresence, setRoomMotd, setTopic, whoRows } from '../chat/store';
 import { newId } from '../chat/sessions';
+import { isStatusRoom } from '../chat/board-rooms';
 import { addNote, listNotes } from '../chat/notes';
 import { openPreview } from '../chat/files';
 import fs from 'fs';
@@ -152,7 +153,7 @@ function leaveTyped(s: HubScreen): void {
 }
 
 function listRoomsTyped(s: HubScreen): void {
-  const rooms = s.tryRun(false, (db, ctx) => listRooms(db, ctx));
+  const rooms = s.tryRun(false, (db, ctx) => listRooms(db, ctx))?.filter((r) => !isStatusRoom(r.name)); // board status feeds stay out of room lists (sysop 2026-12-02)
   if (!rooms) return;
   s.systemLine(`Found ${rooms.length} room${rooms.length === 1 ? '' : 's'}`);
   for (const r of rooms) s.systemLine(`${roomTag(r.name, 30)} (${r.id.slice(0, 40)})`);
