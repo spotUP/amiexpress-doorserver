@@ -16,6 +16,10 @@ export const WIDE_TAIL = 8;
 export const UNDERLINE = 16;
 export const ITALIC = 32;
 export const REVERSE = 64;
+/** WIDE|WIDE_TAIL together (never a real wide pair) marks a one-cell video glyph: ch 0 is the half block, 1..255 a braille pattern. */
+const GLYPH = WIDE | WIDE_TAIL;
+export const GLYPH_HALF = 0;
+const isWide = (p: number): boolean => (cellFlags(p) & GLYPH) === WIDE;
 const UNKNOWN_FLAGS = 0x80;
 
 export const DEFAULT = -1;
@@ -152,6 +156,12 @@ export class Cells {
   put(row: number, col: number, ch: number): void {
     if (row < 0 || col < 0 || row >= this.rows || col >= this.cols) return;
     this.back[row * this.cols + col] = makeCell(ch, this.fg, this.bg, this.bold);
+  }
+
+  /** A video glyph cell (video-cells.ts richToTags halfblock / braille); only for UTF-8 callers. */
+  glyph(row: number, col: number, id: number): void {
+    if (row < 0 || col < 0 || row >= this.rows || col >= this.cols) return;
+    this.back[row * this.cols + col] = orFlags(makeCell(id, this.fg, this.bg, this.bold), GLYPH);
   }
 
   text(row: number, col: number, s: string, max = -1): number {
@@ -329,7 +339,7 @@ export class Cells {
           if (nextCol >= cols) { nextRow += (nextCol / cols) | 0; nextCol %= cols; }
         }
       }
-      if (i > 0 && i - 1 > done && (cellFlags(back[i - 1]) & WIDE)) {
+      if (i > 0 && i - 1 > done && isWide(back[i - 1])) {
         i--;
         if (nextCol === 0) { nextCol = cols - 1; nextRow--; } else nextCol--;
       }
@@ -337,7 +347,7 @@ export class Cells {
       const row = nextRow, col = nextCol;
       if (++nextCol === cols) { nextCol = 0; nextRow++; }
       let wide: string | null = null;
-      if (cellFlags(p) & WIDE) {
+      if (isWide(p)) {
         const id = cellCh(p);
         if (col + 1 < cols && i + 1 < last && (cellFlags(back[i + 1]) & WIDE_TAIL) && id >= 1 && id <= this.wide.length) wide = this.wide[id - 1] ?? null;
       }
@@ -368,7 +378,8 @@ export class Cells {
         this.sent += 2;
         curRow = row; curCol = col + 2;
       } else {
-        out.push(String.fromCharCode(cellFlags(p) & (WIDE | WIDE_TAIL) ? 0x20 : cellCh(p)));
+        const f = cellFlags(p) & GLYPH;
+        out.push(f === GLYPH ? (cellCh(p) === GLYPH_HALF ? '\u2580' : String.fromCharCode(0x2800 + cellCh(p))) : String.fromCharCode(f ? 0x20 : cellCh(p)));
         front[i] = p;
         i++;
         this.sent++;

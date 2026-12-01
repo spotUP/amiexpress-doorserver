@@ -59,10 +59,10 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
     inner().menuAction('Cycle Render Mode (r)');
     expect(last()).toBe('Render mode applies to the webcam stream — join a voice channel first.');
     inner().av.call = 'room1';
-    send('r');
-    expect(last()).toBe('Video render mode: braille');
+    send('r'); // from LIVECHAT's DEFAULT_RENDER_MODE, color
+    expect(last()).toBe('Video render mode: halfblock');
     inner().menuAction('Cycle Render Mode (r)');
-    expect(last()).toBe('Video render mode: ascii');
+    expect(last()).toBe('Video render mode: braille');
     inner().menuAction('Video Focus / Grid');
     expect(last()).toBe('Video grid not active — join a voice channel and enable video.');
     inner().av.call = '';

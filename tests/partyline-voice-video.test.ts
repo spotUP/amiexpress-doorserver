@@ -34,7 +34,7 @@ const row = (c: Cells, r: number): string => Array.from({ length: c.cols }, (_, 
     expect(row(c, 2)).toContain('[*] ann');
     expect(row(c, 3)).toContain('@'); // all dots lit = the ramp's brightest step
     expect(row(c, 4).trim()).toBe(''); // under the cover
-    expect((c.back[3 * 40]! >> 8) & 0xff).toBe(2); // fg = colors >> 4
+    expect((c.back[3 * 40 + row(c, 3).indexOf('@')]! >> 8) & 0xff).toBe(2); // fg = colors >> 4 (fitRichToTile centres the picture)
 
     expect(v.event('voice:video-toggle', { userId: 'ann', hasVideo: false })).toBe(true);
     const blank = new Cells(40, 20);

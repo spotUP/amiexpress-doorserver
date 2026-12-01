@@ -13,7 +13,7 @@ import { joinVoice, leaveVoice, setVoiceState, voiceMembers } from '../chat/voic
 import { filesAndDrawing } from './livechat-files';
 import { livechatDoorDir } from './livechat-host';
 import { joinVoiceHub, type VoiceSession } from './livechat-voice';
-import { loadLivechat, VoiceVideo } from './voice-video';
+import { loadLivechat, VoiceVideo, type RenderMode } from './voice-video';
 import type { Cells } from './ui/cells';
 import type { DrawState } from './ui/draw';
 import type { HubScreen } from './ui/screen';
@@ -39,6 +39,8 @@ export class HubMedia {
   private listed: { id: string; name: string }[] = [];
   private made: ReturnType<typeof filesAndDrawing> | null = null;
   private tv: VoiceVideo | null = null;
+  /** Stream menu Mute Audio (LIVECHAT voice:mute-remote): callers whose audio this caller drops. */
+  readonly mutedRemote = new Set<string>();
 
   /** HubScreen makes this in a field initializer, before its own fields exist: touch `s` only later. */
   constructor(private readonly s: HubScreen) {}
@@ -223,9 +225,18 @@ export class HubMedia {
         if (this.view().event(ev, d)) { if (ev === 'audio-speaking-status' || ev.startsWith('voice:')) s.fillSidebar(); s.info.markDirty(); }
       },
       // Deafened: the peers' audio is dropped here, the rest still reaches the board.
-      media: (p) => { if (!(this.deaf && AUDIO_DATA.test(p.toString('latin1', 0, 12)))) s.info.media?.(p); },
+      media: (p) => { if (!this.dropAudio(p)) s.info.media?.(p); },
     });
     return this.hub;
+  }
+
+  /** Deafened drops every peer's audio:data, Mute Audio one peer's (its body starts `<userId>\0`). */
+  dropAudio(p: Buffer): boolean {
+    const head = p.toString('latin1', 0, 80);
+    if (!AUDIO_DATA.test(head)) return false;
+    if (this.deaf) return true;
+    const from = head.indexOf('\0') + 1, to = head.indexOf('\0', from);
+    return to > from && this.mutedRemote.has(head.slice(from, to));
   }
 
   private stop(): void {
@@ -236,6 +247,7 @@ export class HubMedia {
       this.hub.onDoorEmit('audio:stop-streaming', {});
     }
     this.call = '';
+    this.mutedRemote.clear();
     this.tv?.seed(null);
   }
 
@@ -245,7 +257,7 @@ export class HubMedia {
   }
 
   /** The video grid over the top of the chat body, after draw() so its menus are known. */
-  paint(c: Cells, d: DrawState): void {
-    if (this.call && this.tv) this.tv.paint(c, d.chatBody, d.chatLeft, d.chatWidth, d.chatRows, d.covers);
+  paint(c: Cells, d: DrawState, mode: RenderMode): void {
+    if (this.call && this.tv) this.tv.paint(c, d.chatBody, d.chatLeft, d.chatWidth, d.chatRows, d.covers, mode);
   }
 }

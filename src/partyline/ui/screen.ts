@@ -43,6 +43,7 @@ import { completeAtMention } from './at-complete';
 import type { Line } from './model';
 import type { AtCycle } from './at-complete';
 import { HubMedia } from '../media';
+import type { RenderMode } from '../voice-video';
 
 /** livechat.c show_error (:520): the hub's error code as LIVECHAT words it; any other code shows the hub's own reason. */
 /** A store call that failed outright (not a refusal): the caller's action did not happen. */
@@ -1300,6 +1301,8 @@ export class HubScreen implements PartylineScreen {
       return;
     }
     if (m.focus === FOCUS_MENU) { m.menu = -1; m.focus = FOCUS_INPUT; }
+    const tile = button === 2 && this.av.call !== '' ? this.av.view().tileAt(row, col) : undefined;
+    if (tile !== undefined) { this.streamMenu(tile, row, col); return; } // LIVECHAT onTileRightClick
     if (h.id === HIT_STATUS) m.sidebarHidden = false;
     else if (h.id === HIT_INPUT) {
       m.focus = FOCUS_INPUT;
@@ -1477,6 +1480,9 @@ export class HubScreen implements PartylineScreen {
       case 'Edit': this.fillInput(`/edit ${n} ${line?.text ?? ''}`); return;
       case 'Delete': this.runLine(`/deletemsg ${n}`); return;
       case 'View Profile': this.profileOverlay(user); return;
+      case 'Focus (Fullscreen)': this.av.view().focus(user); this.systemLine(`Focused stream: user ${user}`); return; // server.ts onFocusTile
+      case 'Hide Stream': this.av.view().hide(user); this.systemLine(`Hidden stream for user ${user} (rejoin voice to restore).`); return;
+      case 'Mute Audio': this.av.mutedRemote.add(user); this.systemLine(`Muted remote audio for user ${user}`); return;
       case 'Whois': this.runLine(`/whois ${user}`); return;
       case 'Send Message': this.fillInput(`/msg @${user} `); return; // msg_typed takes @-prefixed targets only
       case 'Add Note': this.fillInput(`/note ${user} `); this.systemLine(`Note about ${user}: type it after /note ${user} and press Enter.`); return;
@@ -1529,8 +1535,10 @@ export class HubScreen implements PartylineScreen {
         if (this.av.call === '') { this.systemLine('Render mode applies to the webcam stream \u2014 join a voice channel first.'); return; }
         this.cycleRenderMode();
         return;
-      // shortcut: Partyline has no video grid yet, so this is LIVECHAT's no-grid branch; wire the toggle with the grid.
-      case 'Video Focus / Grid': this.systemLine('Video grid not active \u2014 join a voice channel and enable video.'); return;
+      case 'Video Focus / Grid': // server.ts onToggleView
+        if (this.av.call === '' || !this.av.view().gridShown) { this.systemLine('Video grid not active \u2014 join a voice channel and enable video.'); return; }
+        this.systemLine(`View: ${this.av.view().toggleView() === 'speaker' ? 'Fullscreen (focus)' : 'Grid (split)'}`);
+        return;
       case 'Channel List': case 'Toggle Sidebar': this.toggleSidebar(); return;
       case 'Next Channel': this.nextChannel(); return;
       case 'Join Channel...': this.fillInput('/join '); return;
@@ -1563,7 +1571,7 @@ export class HubScreen implements PartylineScreen {
   }
 
   /** LIVECHAT voice-channel-ux.ts cycleRenderMode: ascii, color, halfblock, braille; a local choice for the webcam tiles. */
-  renderMode: 'ascii' | 'color' | 'halfblock' | 'braille' = 'halfblock';
+  renderMode: RenderMode = 'color'; // video-cells.ts DEFAULT_RENDER_MODE
   private cycleRenderMode(): void {
     const cycle = ['ascii', 'color', 'halfblock', 'braille'] as const;
     this.renderMode = cycle[(cycle.indexOf(this.renderMode) + 1) % cycle.length];
@@ -1802,7 +1810,8 @@ export class HubScreen implements PartylineScreen {
     if (this.model.typing.length > 0) this.model.typingTime = stamp(Math.floor(Date.now() / 1000));
     const onCanvas = this.canvas.on && this.over.modal === MODAL_NONE; // lc_draw: the canvas instead of the chat while drawing
     const { cr, cc } = onCanvas ? this.canvas.render(this.cells, this.drawState) : draw(this.cells, this.model, this.drawState, this.over);
-    if (!onCanvas) this.av.paint(this.cells, this.drawState); // LIVECHAT video-grid.ts, over the chat body
+    // shortcut: halfblock and braille glyphs are not latin1, so a latin1 caller sees coloured ASCII; upgrade if a latin1 glyph set is wanted.
+    if (!onCanvas) this.av.paint(this.cells, this.drawState, this.utf8 || this.renderMode === 'ascii' ? this.renderMode : 'color'); // LIVECHAT video-grid.ts, over the chat body
     // A full frame (first paint, resize, redraw) re-arms SGR mouse reports; input() parses them. ?1002h adds drag motion (the input selection).
     // ?1003h (any motion) only while a menu is open, for LIVECHAT hover; off again re-arms ?1002h, the same mode slot.
     const motion = !!this.info.hello.mouse && (this.model.menu >= 0 || this.model.popup !== null);
