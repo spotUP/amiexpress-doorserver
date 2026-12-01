@@ -7,14 +7,21 @@
  * Uploads: the hub never receives file bytes over the Partyline socket. It sends `T upload <room>
  * <maxBytes> <types> <mode>`; the relay gets the picture from the caller and stores it through the
  * chat HTTP API as the caller's session (the finished upload raises file_shared, which reaches the
- * door as file:shared), then answers `U ok <fileId>` or `U fail <reason>`.
+ * door as file:shared), then answers `U ok <fileId>` or `U fail <reason>`. The `any` type takes
+ * any file up to CHAT_LIMITS.fileMaxBytes; the board still sniffs pictures and paints those.
+ *
+ * Share Files (LC's file manager): every finished upload is also copied into the caller's own
+ * directory on the hub (userDir, keyed by handle); the panel lists it and Share File posts the
+ * chosen file into the caller's room through the store's upload calls, as a fresh upload.
  */
+import { randomUUID } from 'crypto';
 import * as fs from 'fs';
+import * as path from 'path';
 import type Database from 'better-sqlite3';
 import { CHAT_LIMITS } from '../../contract/chat-types';
 import { SurfaceError } from '../achievements/errors';
 import type { ChatCtx } from '../chat/sessions';
-import { listFiles, openPreview } from '../chat/files';
+import { beginUpload, finishUpload, openDownload, openPreview, uploadChunk } from '../chat/files';
 import { applyCanvasOps, getCanvas } from '../chat/store';
 
 type Payload = Record<string, unknown>;
@@ -36,7 +43,6 @@ export interface FilesHost {
 }
 
 export const UPLOAD_NOT_HERE = 'Picture upload is not available from this client.';
-const PICTURE_MAX_BYTES = 2 * 1024 * 1024;
 /** The board's wait for the caller's file (PICTURE_REQUEST_TIMEOUT_MS). */
 const UPLOAD_WAIT_MS = 5 * 60 * 1000;
 const PREVIEW_REASON: Record<number, string> = { 403: 'not_member', 415: 'not_image', 503: 'files_disabled' };
@@ -48,6 +54,16 @@ const DRAW_REFUSALS = [403, 413, 422, 429];
  */
 export function previewQuality(conn: FilesHost['conn']): 'full' | 'pal' {
   return conn === 'web' ? 'full' : 'pal';
+}
+
+/** The caller's Share Files directory: hex of the lower-cased handle, so no handle can name a path. */
+export function userDir(filesDir: string, user: string): string {
+  return path.join(filesDir, 'partyline-users', Buffer.from(user.toLowerCase(), 'utf8').toString('hex'));
+}
+
+/** A plain file name: no directory part, no dot entries, no control characters. Trust boundary for file:share. */
+export function plainName(name: string): boolean {
+  return name.length > 0 && name.length <= 255 && name !== '.' && name !== '..' && !/[/\\\x00-\x1f\x7f]/.test(name);
 }
 
 export function filesAndDrawing(h: FilesHost): {
@@ -63,18 +79,46 @@ export function filesAndDrawing(h: FilesHost): {
   const needRoom = (d: Payload): string => { const id = roomOf(d); if (!id) throw new SurfaceError('bad_request', 400, 'not in a room'); return id; };
 
   const handlers: Record<string, (d: Payload) => void> = {
-    // The door's file manager lists names in a directory; the hub keeps one flat list per room.
+    // The door's file manager lists the caller's own directory: the files they uploaded through Partyline.
     'file:list': (d) => {
-      const id = roomOf(d);
       let names: string[] = [];
-      if (id) {
-        try { names = h.store(false, (db, ctx) => listFiles(db, ctx, id, h.filesDir !== null)).map((f) => f.name); }
-        catch (e) { if (!(e instanceof SurfaceError)) throw e; }
+      const dir = h.filesDir;
+      if (dir) {
+        const mine = h.store(false, (_db, ctx) => userDir(dir, ctx.user));
+        try { names = fs.readdirSync(mine, { withFileTypes: true }).filter((e) => e.isFile() && plainName(e.name)).map((e) => e.name).sort(); }
+        catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
       }
       h.reply('file:list', { path: h.str(d, 'path') || '/uploads', files: names, directories: [] });
     },
-    // A path on the board's disk means nothing to the hub; pictures go through /upload.
-    'file:share': () => refuse('The hub cannot share a board file. Use /upload to share a picture.'),
+    // LC's Share File: the path is the file manager's pick; only its base name counts, and only inside the caller's directory.
+    'file:share': (d) => {
+      const dir = h.filesDir;
+      if (!dir) return refuse('File sharing is not enabled on this hub.');
+      const room = h.room();
+      if (!room) return refuse('Join a chat room first.');
+      const name = path.posix.basename(h.str(d, 'path'));
+      if (!plainName(name)) return refuse('Select a file first');
+      try {
+        h.store(true, (db, ctx) => {
+          const file = path.join(userDir(dir, ctx.user), name);
+          let st: fs.Stats;
+          try { st = fs.lstatSync(file); } catch { throw new SurfaceError('file_gone', 404, 'That file is gone.'); }
+          if (!st.isFile()) throw new SurfaceError('file_gone', 404, 'That file is gone.');
+          const bytes = fs.readFileSync(file);
+          const up = beginUpload(db, dir, ctx, room.id, { name, size: bytes.length, clientId: randomUUID() });
+          for (let off = up.received; off < bytes.length;) {
+            const r = uploadChunk(db, dir, ctx, up.id, off, bytes.subarray(off, off + up.chunkMax));
+            if (!r.ok) throw new SurfaceError('conflict', 409, 'File share failed.');
+            off = r.received;
+          }
+          // Raises file_shared, which the door shows as "<user> shared a file".
+          finishUpload(db, dir, ctx, up.id);
+        });
+      } catch (e) {
+        if (e instanceof SurfaceError) return refuse(e.message);
+        throw e;
+      }
+    },
     'file:preview': (d) => {
       const fileId = h.str(d, 'fileId');
       const fmt = d.fmt === 'rgb' ? 'rgb' : 'png';
@@ -95,7 +139,7 @@ export function filesAndDrawing(h: FilesHost): {
       if (!h.filesDir) return refuse('File sharing is not enabled on this hub.');
       if (waitingSince && Date.now() - waitingSince < UPLOAD_WAIT_MS) return refuse('A picture upload is already waiting.');
       waitingSince = Date.now();
-      h.ctrl(`upload ${room.id} ${Math.min(PICTURE_MAX_BYTES, CHAT_LIMITS.fileMaxBytes)} image ${h.uploadMode}`);
+      h.ctrl(`upload ${room.id} ${CHAT_LIMITS.fileMaxBytes} any ${h.uploadMode}`);
     },
     'draw:get': (d) => {
       const roomId = needRoom(d);
@@ -122,7 +166,21 @@ export function filesAndDrawing(h: FilesHost): {
       const m = /^(ok|fail)\s*(.*)$/.exec(payload.trim());
       if (!m) return;
       waitingSince = 0;
-      if (m[1] === 'fail') refuse(m[2] || 'Picture upload failed.');
+      if (m[1] === 'fail') return refuse(m[2] || 'Picture upload failed.');
+      const dir = h.filesDir;
+      if (!dir) return;
+      // Copy the upload into the caller's Share Files directory; the room post already succeeded, so a miss only skips the copy.
+      try {
+        h.store(false, (db, ctx) => {
+          const dl = openDownload(db, dir, ctx, m[2]!.trim());
+          if (!plainName(dl.name)) return;
+          const mine = userDir(dir, ctx.user);
+          fs.mkdirSync(mine, { recursive: true });
+          fs.copyFileSync(dl.path, path.join(mine, dl.name));
+        });
+      } catch (e) {
+        if (!(e instanceof SurfaceError)) console.error('[partyline] Share Files copy failed:', e);
+      }
     },
     onEvent(e) {
       if (e.type === 'canvas') h.reply('draw:ops', { roomId: e.room_id ?? '', rev: Number(e.ref) || 0, user: h.short(e.user), ops: e.text ?? '' });

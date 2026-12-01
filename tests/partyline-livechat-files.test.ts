@@ -8,7 +8,10 @@ import { createSession, resolveSession, _stopChatSweepersForTests } from '../src
 import type { ChatCtx } from '../src/chat/sessions';
 import { createRoom, joinRoom } from '../src/chat/store';
 import * as chatFiles from '../src/chat/files';
-import { filesAndDrawing, UPLOAD_NOT_HERE } from '../src/partyline/livechat-files';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { filesAndDrawing, UPLOAD_NOT_HERE, userDir } from '../src/partyline/livechat-files';
 import type { FilesHost } from '../src/partyline/livechat-files';
 import { makeAchievementsFixture } from './achievements/helpers';
 import type Database from 'better-sqlite3';
@@ -58,7 +61,7 @@ test.each([['web', 'full'], ['telnet', 'pal'], ['ssh', 'pal']] as const)('a %s c
 test('file upload asks the relay, refuses a second request, and ends on the relay answer', () => {
   const { sent, ctrl, f } = setup({ filesDir: '/tmp/none' });
   f.handlers['file:upload']({});
-  expect(ctrl).toEqual([expect.stringMatching(/^upload \S+ 2097152 image web$/)]);
+  expect(ctrl).toEqual([expect.stringMatching(/^upload \S+ 2097152 any web$/)]);
   f.handlers['file:upload']({});
   expect(sent.pop()!.data.error).toBe('A picture upload is already waiting.');
   f.onUploadResult('fail Transfer cancelled.');
@@ -75,6 +78,33 @@ test('file upload asks the relay, refuses a second request, and ends on the rela
   const none = setup({ uploadMode: 'none' });
   none.f.handlers['file:upload']({});
   expect(none.sent[0].data.error).toBe(UPLOAD_NOT_HERE);
+});
+
+// LC's Share Files panel: a finished PL upload lands in the caller's own hub directory, the panel
+// lists it, and Share File posts it to the room; a path outside that directory is refused.
+test('Share Files lists the caller uploads and shares one into the room', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-share-'));
+  try {
+    const bytes = Buffer.from('not a picture, just notes\n');
+    const id = store(true, (db, ctx) => {
+      const up = chatFiles.beginUpload(db, dir, ctx, talk.id, { name: 'notes.txt', size: bytes.length, clientId: 'c-notes' });
+      chatFiles.uploadChunk(db, dir, ctx, up.id, 0, bytes);
+      return chatFiles.finishUpload(db, dir, ctx, up.id).id;
+    });
+    const { sent, f } = setup({ filesDir: dir }, talk.id);
+    f.onUploadResult(`ok ${id}`);
+    expect(fs.readFileSync(path.join(store(false, (_db, ctx) => userDir(dir, ctx.user)), 'notes.txt'))).toEqual(bytes);
+    f.handlers['file:list']({ path: '/uploads' });
+    expect(sent.pop()).toEqual({ ev: 'file:list', data: { path: '/uploads', files: ['notes.txt'], directories: [] } });
+    const before = store(false, (db, ctx) => chatFiles.listFiles(db, ctx, talk.id, true)).length;
+    f.handlers['file:share']({ path: '/uploads/notes.txt' });
+    expect(sent).toEqual([]);
+    expect(store(false, (db, ctx) => chatFiles.listFiles(db, ctx, talk.id, true)).length).toBe(before + 1);
+    f.handlers['file:share']({ path: '/uploads/../../etc/passwd' });
+    expect(sent.pop()!.data.error).toBe('That file is gone.');
+    f.handlers['file:share']({ path: '..' });
+    expect(sent.pop()!.data.error).toBe('Select a file first');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('file_shared and canvas store events reach the door', () => {
