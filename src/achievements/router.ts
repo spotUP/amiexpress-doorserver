@@ -50,6 +50,7 @@ import {
   getBoard,
   listBoards,
   registerBoard,
+  renameBoard,
   requireBoard,
   rotateBoardKey,
   setBoardSuspended,
@@ -156,6 +157,28 @@ export function createAchievementsRouter(
       const minted = rotateBoardKey(db, id);
       auditBoard(db, minted.id, 'board:rotate', 1);
       res.json(minted);
+    });
+  });
+
+  // Rename a board id (sysop 2026-12-01: uprough -> uptown). Body { newId, name?, channel? }.
+  // The key keeps its secret: the board's key becomes `<newId>.<same secret>` (key_hash is of the secret only).
+  admin.post('/boards/:id/rename', (req: Request, res: Response) => {
+    const id = String(req.params.id);
+    const body = (req.body ?? {}) as { newId?: unknown; name?: unknown; channel?: unknown };
+    if (typeof body.newId !== 'string') throw new SurfaceError('bad_request', 400, 'newId is required');
+    if (body.name !== undefined && typeof body.name !== 'string') throw new SurfaceError('bad_request', 400, 'name must be a string');
+    if (body.channel !== undefined && body.channel !== null && typeof body.channel !== 'string') {
+      throw new SurfaceError('bad_request', 400, 'channel must be a string');
+    }
+    const newId = body.newId;
+    withAchievementsDb(ach, (db) => {
+      if (!getBoard(db, id)) {
+        res.status(404).json({ error: 'bad_request', detail: 'no such board' });
+        return;
+      }
+      const r = renameBoard(db, id, newId, { name: body.name as string | undefined, channel: body.channel as string | null | undefined });
+      auditBoard(db, r.id, 'board:rename', r.moved);
+      res.json({ ...summarise(getBoard(db, r.id) as BoardRow), from: id, moved: r.moved, users: r.users });
     });
   });
 

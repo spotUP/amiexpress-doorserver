@@ -334,15 +334,12 @@ export const USER_COLUMNS: readonly { table: string; col: string; key?: string[]
   { table: 'chat_user_notes', col: 'target' },
   { table: 'chat_user_notes', col: 'author' },
   { table: 'discord_links', col: 'requested_by' },
+  { table: 'board_members', col: 'user', key: ['board_id'] },
+  { table: 'board_invites', col: 'created_by' },
 ];
 
-/**
- * Rekey every row of the old identity (`handle@BOARD`) to the account handle. Runs inside the
- * caller's transaction. Where both identities hold a row under one unique key the newest stays
- * (`ts`), else the account's own. Returns the number of rows rekeyed.
- */
-export function claimLegacyUser(db: Database.Database, oldUser: string, newUser: string): number {
-  if (oldUser.toLowerCase() === newUser.toLowerCase()) return 0;
+/** Move every USER_COLUMNS row of one user key to another (no role or session logic). Returns rows moved. */
+export function rekeyUserColumns(db: Database.Database, oldUser: string, newUser: string): number {
   let moved = 0;
   for (const c of USER_COLUMNS) {
     const args = { old: oldUser, new: newUser };
@@ -357,6 +354,17 @@ export function claimLegacyUser(db: Database.Database, oldUser: string, newUser:
     // OR IGNORE: chat_messages and chat_dm_messages are unique on (author, client_id); a clashing row keeps its old key.
     moved += db.prepare(`UPDATE OR IGNORE ${c.table} SET ${c.col} = @new WHERE lower(${c.col}) = lower(@old)`).run(args).changes;
   }
+  return moved;
+}
+
+/**
+ * Rekey every row of the old identity (`handle@BOARD`) to the account handle. Runs inside the
+ * caller's transaction. Where both identities hold a row under one unique key the newest stays
+ * (`ts`), else the account's own. Returns the number of rows rekeyed.
+ */
+export function claimLegacyUser(db: Database.Database, oldUser: string, newUser: string): number {
+  if (oldUser.toLowerCase() === newUser.toLowerCase()) return 0;
+  let moved = rekeyUserColumns(db, oldUser, newUser);
   const at = oldUser.lastIndexOf('@');
   const oldHandle = oldUser.slice(0, at);
   const board = oldUser.slice(at + 1).toLowerCase();
@@ -379,7 +387,7 @@ export function claimLegacyUser(db: Database.Database, oldUser: string, newUser:
 }
 
 /** A 1:1 thread id is a hash of its two user keys (dmThreadId): recompute it for the renamed user's threads. */
-function rethreadDms(db: Database.Database, user: string): void {
+export function rethreadDms(db: Database.Database, user: string): void {
   const pairs = db
     .prepare("SELECT DISTINCT thread_id, dm_a, dm_b FROM chat_dm_messages WHERE (lower(dm_a) = lower(@u) OR lower(dm_b) = lower(@u)) AND dm_a <> '' AND dm_b <> ''")
     .all({ u: user }) as { thread_id: string; dm_a: string; dm_b: string }[];

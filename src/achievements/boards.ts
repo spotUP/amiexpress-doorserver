@@ -22,7 +22,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { hashPassword, verifyPassword } from '../auth';
 import { withAchievementsDb } from './db';
 import { SurfaceError } from './errors';
-import { ensureBoardRooms } from '../chat/board-rooms';
+import { ensureBoardRooms, setChatChannel } from '../chat/board-rooms';
+import { USER_COLUMNS, rekeyUserColumns, rethreadDms } from '../chat/accounts';
 import type { AchievementsConfig } from './config';
 
 /** The same slug shape the ref prefix and the URL segment use. */
@@ -203,6 +204,97 @@ export function rotateBoardKey(db: Database.Database, id: string): { id: string;
   return { id, key: `${id}.${secret}` };
 }
 
+/**
+ * Every column that holds a board id (findings 2026-12-01-board-id-rename.md section 3).
+ * chat_sessions is not here: a rename ends the board's sessions and its callers re-join.
+ * events.ref keeps its old `<old>:` prefix as history; the PK is (board_id, ref) so new refs never clash.
+ */
+export const BOARD_COLUMNS: readonly { table: string; col: string }[] = [
+  { table: 'links', col: 'board_id' },
+  { table: 'events', col: 'board_id' },
+  { table: 'unlocks', col: 'board_id' },
+  { table: 'board_audit', col: 'board_id' },
+  { table: 'requests', col: 'board_id' },
+  { table: 'requests', col: 'claim_board_id' },
+  { table: 'request_votes', col: 'board_id' },
+  { table: 'chat_rooms', col: 'owner_board' },
+  { table: 'chat_events', col: 'board_id' },
+  { table: 'chat_events', col: 'origin_board' },
+  { table: 'chat_files', col: 'board_id' },
+  { table: 'account_links', col: 'board_id' },
+  { table: 'chat_roles', col: 'board_id' },
+  { table: 'chat_role_assignments', col: 'board_id' },
+  { table: 'chat_emoji', col: 'board_id' },
+  { table: 'chat_user_notes', col: 'board_id' },
+  { table: 'discord_links', col: 'board_id' },
+  { table: 'board_members', col: 'board_id' },
+  { table: 'board_invites', col: 'board_id' },
+  { table: 'chat_board_profiles', col: 'owner_board' }, // created lazily (board-profiles.ts): skipped when absent
+];
+
+/**
+ * Rename a board id in one transaction: the boards row, every BOARD_COLUMNS row, the board's
+ * `dim='board'` counters, every `<user>@<OLD>` user key (to `<user>@<NEW>`, DM threads rehashed),
+ * and its two rooms (renamed to `channel`, or to the new id when none). key_hash is scrypt of the
+ * secret alone, so the board's key becomes `<newId>.<same secret>`. Throws on a bad or taken id.
+ */
+export function renameBoard(
+  db: Database.Database,
+  oldId: string,
+  newId: string,
+  opts: { name?: string; channel?: string | null } = {}
+): { id: string; moved: number; users: number } {
+  requireBoardId(newId);
+  if (opts.name !== undefined && (!PRINTABLE_ASCII.test(opts.name) || opts.name.length > NAME_MAX)) {
+    throw new SurfaceError('bad_request', 400, `name must be 1 to ${NAME_MAX} printable ASCII characters`);
+  }
+  const old = db.prepare('SELECT id, chat_channel FROM boards WHERE id = ?').get(oldId) as { id: string; chat_channel: string | null } | undefined;
+  if (!old) throw new SurfaceError('bad_request', 400, `board "${oldId}" does not exist`);
+  if (db.prepare('SELECT 1 FROM boards WHERE lower(id) = lower(?)').get(newId)) {
+    throw new SurfaceError('board_exists', 409, `board "${newId}" already exists`);
+  }
+  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name));
+  const result = db.transaction(() => {
+    // New row first and old row last, so links/requests (REFERENCES boards ON DELETE CASCADE) never point nowhere.
+    const cols = (db.prepare('PRAGMA table_info(boards)').all() as { name: string }[]).map((c) => c.name);
+    const rest = cols.filter((c) => c !== 'id');
+    db.prepare(`INSERT INTO boards (id, ${rest.join(', ')}) SELECT @new, ${rest.join(', ')} FROM boards WHERE id = @old`).run({ old: oldId, new: newId });
+    // The rooms keep their names until setChatChannel below renames them from this channel.
+    if (old.chat_channel === null) db.prepare('UPDATE boards SET chat_channel = ? WHERE id = ?').run(oldId, newId);
+    if (opts.name !== undefined) db.prepare('UPDATE boards SET name = ? WHERE id = ?').run(opts.name, newId);
+
+    const args = { old: oldId.toLowerCase(), new: newId };
+    let moved = 0;
+    for (const c of BOARD_COLUMNS) {
+      if (!tables.has(c.table)) continue;
+      moved += db.prepare(`UPDATE ${c.table} SET ${c.col} = @new WHERE lower(${c.col}) = @old`).run(args).changes;
+    }
+    moved += db.prepare("UPDATE counter_dims SET dim_value = @new WHERE dim = 'board' AND lower(dim_value) = @old").run(args).changes;
+    moved += db.prepare('UPDATE counter_dims SET grp = @new WHERE lower(grp) = @old').run(args).changes;
+    db.prepare('DELETE FROM chat_sessions WHERE lower(board_id) = @old').run({ old: args.old });
+
+    // Legacy user keys `<user>@<OLD>` (and status@<OLD>) become `<user>@<NEW>`.
+    const suffix = `@${oldId.toLowerCase()}`;
+    const users = new Set<string>();
+    for (const c of USER_COLUMNS) {
+      if (!tables.has(c.table)) continue;
+      const rows = db.prepare(`SELECT DISTINCT ${c.col} AS u FROM ${c.table} WHERE lower(substr(${c.col}, -length(@s))) = @s`).all({ s: suffix }) as { u: string }[];
+      for (const r of rows) users.add(r.u.slice(0, -suffix.length).toLowerCase());
+    }
+    for (const handle of users) {
+      const to = `${handle}@${newId.toUpperCase()}`;
+      moved += rekeyUserColumns(db, `${handle}${suffix}`, to);
+      rethreadDms(db, to);
+    }
+
+    db.prepare('DELETE FROM boards WHERE id = ?').run(oldId);
+    setChatChannel(db, newId, opts.channel ?? null);
+    return { id: newId, moved, users: users.size };
+  })();
+  dropBoardKeyCache(oldId);
+  return result;
+}
+
 export function setBoardSuspended(db: Database.Database, id: string, suspended: boolean): void {
   const res = db
     .prepare('UPDATE boards SET suspended_at = ? WHERE id = ?')
@@ -266,6 +358,11 @@ const verifiedKeys = new Map<string, VerifiedKey>();
 
 /** How many scrypt verifications this process has run for board keys. */
 let verifyCount = 0;
+
+/** Forget every verified key of a board (a rename: the old id must re-verify, and has no row to verify against). */
+function dropBoardKeyCache(boardId: string): void {
+  for (const [fp, v] of verifiedKeys) if (v.boardId === boardId) verifiedKeys.delete(fp);
+}
 
 /** The cache is process-local state; a suite that counts hashes clears it. */
 export function _clearBoardKeyCacheForTests(): void {
