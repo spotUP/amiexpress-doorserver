@@ -45,11 +45,12 @@ describe('Partyline media commands', () => {
 
   it('/upload asks the board for a transfer and reports a failed one', () => {
     const s = open('bob');
-    type(s, '/upload'); expect(last(s)).toBe('Join a chat room first.');
+    // A fresh entry auto-joins the board's own room (LC room:list auto-join); leave it to test the refusal.
+    type(s, '/leave'); type(s, '/upload'); expect(last(s)).toBe('Join a chat room first.');
     s.run(true, (db, ctx) => createRoom(db, ctx, { name: 'general' }));
     type(s, '/join #general');
     type(s, '/upload');
-    expect(ctrl).toEqual([expect.stringMatching(new RegExp(`^upload ${s.roomId} \\d+ image web$`))]);
+    expect(ctrl).toEqual([expect.stringMatching(new RegExp(`^upload ${s.roomId} \\d+ any web$`))]);
     type(s, '/upload'); expect(last(s)).toBe('An upload is already waiting.');
     s.upload(Buffer.from('fail too big', 'latin1'));
     expect(last(s)).toBe('too big');
