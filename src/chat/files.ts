@@ -150,7 +150,7 @@ function getFile(db: Database.Database, id: string): FileRow {
 function ownUpload(db: Database.Database, ctx: ChatCtx, id: string): FileRow {
   const row = getFile(db, id);
   if (row.status === 'deleted') throw new SurfaceError('file_gone', 404, 'that file is gone');
-  if (row.uploader.toLowerCase() !== ctx.user.toLowerCase()) throw new SurfaceError('forbidden', 403, 'that upload is not yours');
+  if (row.uploader.toLowerCase() !== ctx.user.toLowerCase() && !ctx.admin) throw new SurfaceError('forbidden', 403, 'that upload is not yours');
   return row;
 }
 

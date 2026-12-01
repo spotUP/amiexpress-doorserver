@@ -58,7 +58,7 @@ function discordTyped(s: HubScreen, rest: string): void {
   const arg = firstWord(rest);
   if (arg === 'join' || arg === 'status') { discordJoinTyped(s, arg, afterWord(rest)); return; }
   if (arg !== '' && arg !== 'on' && arg !== 'off') { s.systemLine('Usage: /discord [on|off|join|status]'); return; }
-  const sysop = s.tryRun(false, (_db, ctx) => ctx.sysop);
+  const sysop = s.tryRun(false, (_db, ctx) => ctx.sysop || ctx.admin);
   if (sysop === undefined) return;
   if (arg !== '' && !sysop) { s.systemLine('Only the sysop can change the Discord mirror.'); return; }
   const on = s.tryRun(arg !== '', (db, ctx) => (arg === '' ? getDiscordMirror(db, ctx) : setDiscordMirror(db, ctx, { on: arg === 'on' })));
@@ -72,7 +72,7 @@ function discordTyped(s: HubScreen, rest: string): void {
  * invite link so the sysop can add the bot first.
  */
 function discordJoinTyped(s: HubScreen, cmd: string, rest: string): void {
-  const sysop = s.tryRun(false, (_db, ctx) => ctx.sysop);
+  const sysop = s.tryRun(false, (_db, ctx) => ctx.sysop || ctx.admin);
   if (sysop === undefined) return;
   if (!sysop) { s.systemLine('Only the sysop can link Discord channels.'); return; }
   if (cmd === 'status') {
@@ -611,7 +611,7 @@ function customEmojiTyped(s: HubScreen, rest: string): void {
     return;
   }
   if (sub !== 'add' && sub !== 'remove') { s.systemLine('Usage: /customemoji add <name> <display> <ascii> | remove <name> | list'); return; }
-  const sysop = s.tryRun(false, (_db, ctx) => ctx.sysop);
+  const sysop = s.tryRun(false, (_db, ctx) => ctx.sysop || ctx.admin);
   if (sysop === undefined) return;
   if (!sysop) { s.systemLine('Only the sysop can add or remove custom emoji.'); return; } // livechat.c :3511
   const name = (args[0] ?? '').replace(/^:/, '').replace(/:$/, '').toLowerCase();

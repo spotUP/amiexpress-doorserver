@@ -1212,7 +1212,7 @@ export function getDiscordMirror(db: Database.Database, ctx: ChatCtx): boolean {
 /** `/discord on|off`: the board's sysop decides whether its callers are copied to Discord. */
 export function setDiscordMirror(db: Database.Database, ctx: ChatCtx, b: Body): boolean {
   requireSession(ctx);
-  if (!ctx.sysop) throw new SurfaceError('forbidden', 403, 'sysop only');
+  requireSysop(ctx); // a global admin too (sysop 2026-12-01)
   if (typeof b.on !== 'boolean') throw new SurfaceError('bad_request', 400, 'on must be true or false');
   const res = db.prepare('UPDATE boards SET discord_mirror = ? WHERE id = ? AND discord_mirror <> ?').run(b.on ? 1 : 0, ctx.boardId, b.on ? 1 : 0);
   if (res.changes > 0) emitEvent(db, { type: 'discord_mirror', user: ctx.user, ref: ctx.boardId.toUpperCase(), text: b.on ? '1' : '0' });
@@ -1267,10 +1267,10 @@ export function discordInvite(db: Database.Database, ctx: ChatCtx): { url: strin
 /** `/discord join`: link `channelId` to the shared LiveChat room at once (no approval). 409 when already linked. */
 export function requestDiscordJoin(db: Database.Database, ctx: ChatCtx, b: Body): { id: number; status: 'linked' } {
   requireSession(ctx);
-  if (!ctx.sysop) throw new SurfaceError('forbidden', 403, 'sysop only');
+  requireSysop(ctx); // a global admin too (sysop 2026-12-01)
   const channelId = typeof b.channelId === 'string' ? b.channelId.trim() : '';
   if (!SNOWFLAKE.test(channelId)) throw new SurfaceError('bad_request', 400, 'channelId must be a Discord channel id (15 to 22 digits)');
-  const room = db.prepare('SELECT id FROM chat_rooms WHERE name_key = ?').get(CHAT_DEFAULT_ROOM_KEY) as { id: string } | undefined;
+  const room = db.prepare('SELECT id FROM chat_rooms WHERE owner_board = ? AND name_key = ?').get(CHAT_HUB_BOARD, CHAT_DEFAULT_ROOM_KEY) as { id: string } | undefined;
   if (!room) throw new SurfaceError('not_found', 404, 'no shared room');
   if (db.prepare("SELECT 1 FROM discord_links WHERE channel_id = ? AND status = 'linked'").get(channelId)) {
     throw new SurfaceError('conflict', 409, 'channel already linked');
@@ -1290,7 +1290,7 @@ export function requestDiscordJoin(db: Database.Database, ctx: ChatCtx, b: Body)
 /** This board's requests, newest first. */
 export function listOwnDiscordJoins(db: Database.Database, ctx: ChatCtx): DiscordJoinRow[] {
   requireSession(ctx);
-  if (!ctx.sysop) throw new SurfaceError('forbidden', 403, 'sysop only');
+  requireSysop(ctx); // a global admin too (sysop 2026-12-01)
   const rows = db.prepare('SELECT id, channel_id, status, error FROM discord_links WHERE board_id = ? ORDER BY id DESC').all(ctx.boardId) as { id: number; channel_id: string; status: 'linked' | 'failed'; error: string | null }[];
   return rows.map((r) => ({ id: r.id, channelId: r.channel_id, status: r.status, error: r.error ?? '' }));
 }
