@@ -60,7 +60,7 @@ export function userHistory(db: Database.Database, ctx: ChatCtx, rawUser: string
   const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, CHAT_LIMITS.historyMax) : USER_HISTORY_DEFAULT;
   const room = typeof q.room === 'string' ? q.room : '';
   const rows = db.prepare(
-    `SELECT m.seq, m.id, m.user, m.created_at, m.reply_to, m.thread_id, m.content
+    `SELECT m.seq, m.id, m.user, m.created_at, m.reply_to, m.thread_id, m.content, m.edited_at
        FROM chat_messages m JOIN chat_rooms r ON r.id = m.room_id
       WHERE m.deleted_at IS NULL AND m.thread_id IS NULL AND r.deleted_at IS NULL
         AND (? = '' OR m.room_id = ?)
@@ -68,6 +68,6 @@ export function userHistory(db: Database.Database, ctx: ChatCtx, rawUser: string
         AND (r.visibility = 'public' OR ? = 1 OR EXISTS (SELECT 1 FROM chat_members c WHERE c.room_id = r.id AND c.user = ?))
       ORDER BY m.seq DESC LIMIT ?`
   ).all(room, room, user, user, user, ctx.admin ? 1 : 0, ctx.user, limit) as
-    { seq: number; id: string; user: string; created_at: number; reply_to: string | null; thread_id: string | null; content: string }[];
-  return rows.reverse().map((m) => ({ seq: m.seq, id: m.id, user: m.user, at: m.created_at, replyTo: m.reply_to ?? '', threadId: m.thread_id ?? '', text: m.content }));
+    { seq: number; id: string; user: string; created_at: number; reply_to: string | null; thread_id: string | null; content: string; edited_at: number | null }[];
+  return rows.reverse().map((m) => ({ seq: m.seq, id: m.id, user: m.user, at: m.created_at, replyTo: m.reply_to ?? '', threadId: m.thread_id ?? '', text: m.content, editedAt: m.edited_at ?? 0 }));
 }
