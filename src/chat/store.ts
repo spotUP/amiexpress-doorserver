@@ -394,8 +394,35 @@ export function getPrefs(db: Database.Database, ctx: ChatCtx): Record<string, un
 export function setPrefs(db: Database.Database, ctx: ChatCtx, prefs: unknown): void {
   requireSession(ctx);
   const json = JSON.stringify(prefs);
-  if (prefs === null || typeof prefs !== 'object' || Array.isArray(prefs) || json.length > 4000) throw new SurfaceError('bad_request', 400, 'prefs must be an object under 4000 characters');
+  // 12000: the door keys (~1k) plus a full `mutes` block (mutePrefsOf caps, ~9k).
+  if (prefs === null || typeof prefs !== 'object' || Array.isArray(prefs) || json.length > 12000) throw new SurfaceError('bad_request', 400, 'prefs must be an object under 12000 characters');
   db.prepare('INSERT OR REPLACE INTO chat_prefs (user, json, updated_at) VALUES (?, ?, ?)').run(ctx.user, json, nowSec());
+}
+
+/** The web chat's Discord-style mutes (sysop 2026-12-01): per account, kept under `mutes` in the caller's prefs. */
+export interface MutePrefs { mutedBoards: string[]; mutedRooms: string[]; hideMuted: boolean }
+
+function idList(v: unknown, k: string, max: number): string[] {
+  if (!Array.isArray(v) || v.length > max || !v.every((x) => typeof x === 'string' && x !== '' && x.length <= 40)) {
+    throw new SurfaceError('bad_request', 400, `${k} must be at most ${max} strings of 1-40 characters`);
+  }
+  return [...new Set(v as string[])];
+}
+
+function mutePrefsOf(b: Body): MutePrefs {
+  if (typeof b.hideMuted !== 'boolean') throw new SurfaceError('bad_request', 400, 'hideMuted must be a boolean');
+  return { mutedBoards: idList(b.mutedBoards, 'mutedBoards', 50), mutedRooms: idList(b.mutedRooms, 'mutedRooms', 150), hideMuted: b.hideMuted };
+}
+
+export function getMutePrefs(db: Database.Database, ctx: ChatCtx): MutePrefs {
+  const m = getPrefs(db, ctx).mutes;
+  try { return mutePrefsOf((m ?? {}) as Body); } catch { return { mutedBoards: [], mutedRooms: [], hideMuted: false }; }
+}
+
+export function setMutePrefs(db: Database.Database, ctx: ChatCtx, b: Body): MutePrefs {
+  const mutes = mutePrefsOf(b);
+  setPrefs(db, ctx, { ...getPrefs(db, ctx), mutes });
+  return mutes;
 }
 
 // ---- messages ----

@@ -341,6 +341,13 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     run(req, true, (db, ctx) => store.removeIgnore(db, ctx, p(req, 'user')));
     res.json({ ok: true });
   });
+  // Web chat mutes (sysop 2026-12-01): stored on the account so they follow it to every browser.
+  router.get('/prefs/mutes', (req: Request, res: Response) => {
+    res.json(run(req, false, (db, ctx) => store.getMutePrefs(db, ctx)));
+  });
+  router.put('/prefs/mutes', (req: Request, res: Response) => {
+    res.json(run(req, true, (db, ctx) => store.setMutePrefs(db, ctx, body(req))));
+  });
 
   // ---- invites ----
   router.post('/rooms/:id/invites', (req: Request, res: Response) => {

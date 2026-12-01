@@ -71,6 +71,8 @@ its own sysops). A handle is 1 to 32 characters with no whitespace, `|` or `@`.
 | GET | `/ignores.txt` | the caller's ignore list, IGNORES rows |
 | POST | `/ignores` | `{user}` (`handle@BOARD`); idempotent; 201; up to 200 per identity |
 | DELETE | `/ignores/:user` | remove; always 200 |
+| GET | `/prefs/mutes` | the caller's web chat mutes `{mutedBoards, mutedRooms, hideMuted}`; empty lists and false when unset |
+| PUT | `/prefs/mutes` | `{mutedBoards: string[] (<=50), mutedRooms: string[] (<=150), hideMuted: boolean}`, items 1-40 chars; replaces the set; 400 on bad input |
 | POST | `/rooms/:id/invites` | `{user}`; private rooms |
 | DELETE | `/rooms/:id/invites/:user` | revoke; 204 |
 | GET | `/dm.txt` | DM rows |

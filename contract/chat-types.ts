@@ -617,6 +617,8 @@ export const CHAT_ENDPOINTS = [
   'GET /ignores.txt',
   'POST /ignores',
   'DELETE /ignores/:user',
+  'GET /prefs/mutes',
+  'PUT /prefs/mutes',
   'POST /rooms/:id/files',
   'PUT /files/:id/chunk',
   'POST /files/:id/finish',
