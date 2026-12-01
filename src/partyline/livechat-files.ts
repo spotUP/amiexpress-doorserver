@@ -8,7 +8,7 @@
  * <maxBytes> <types> <mode>`; the relay gets the picture from the caller and stores it through the
  * chat HTTP API as the caller's session (the finished upload raises file_shared, which reaches the
  * door as file:shared), then answers `U ok <fileId>` or `U fail <reason>`. The `any` type takes
- * any file up to CHAT_LIMITS.fileMaxBytes; the board still sniffs pictures and paints those.
+ * any file; <maxBytes> is CHAT_LIMITS.videoMaxBytes (the hub still refuses a non-video over fileMaxBytes at finish); the board still sniffs pictures and paints those.
  *
  * Share Files (LC's file manager): every finished upload is also copied into the caller's own
  * directory on the hub (userDir, keyed by handle); the panel lists it and Share File posts the
@@ -42,7 +42,7 @@ export interface FilesHost {
   ctrl?: (text: string) => void;
 }
 
-export const UPLOAD_NOT_HERE = 'Picture upload is not available from this client.';
+export const UPLOAD_NOT_HERE = 'Upload is not available from this client.';
 /** The board's wait for the caller's file (PICTURE_REQUEST_TIMEOUT_MS). */
 const UPLOAD_WAIT_MS = 5 * 60 * 1000;
 const PREVIEW_REASON: Record<number, string> = { 403: 'not_member', 415: 'not_image', 503: 'files_disabled' };
@@ -137,9 +137,9 @@ export function filesAndDrawing(h: FilesHost): {
       if (!room) return refuse('Join a chat room first.');
       if (h.uploadMode === 'none' || !h.ctrl) return refuse(UPLOAD_NOT_HERE);
       if (!h.filesDir) return refuse('File sharing is not enabled on this hub.');
-      if (waitingSince && Date.now() - waitingSince < UPLOAD_WAIT_MS) return refuse('A picture upload is already waiting.');
+      if (waitingSince && Date.now() - waitingSince < UPLOAD_WAIT_MS) return refuse('An upload is already waiting.');
       waitingSince = Date.now();
-      h.ctrl(`upload ${room.id} ${CHAT_LIMITS.fileMaxBytes} any ${h.uploadMode}`);
+      h.ctrl(`upload ${room.id} ${CHAT_LIMITS.videoMaxBytes} any ${h.uploadMode}`);
     },
     'draw:get': (d) => {
       const roomId = needRoom(d);
@@ -166,7 +166,7 @@ export function filesAndDrawing(h: FilesHost): {
       const m = /^(ok|fail)\s*(.*)$/.exec(payload.trim());
       if (!m) return;
       waitingSince = 0;
-      if (m[1] === 'fail') return refuse(m[2] || 'Picture upload failed.');
+      if (m[1] === 'fail') return refuse(m[2] || 'Upload failed.');
       const dir = h.filesDir;
       if (!dir) return;
       // Copy the upload into the caller's Share Files directory; the room post already succeeded, so a miss only skips the copy.

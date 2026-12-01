@@ -61,9 +61,9 @@ test.each([['web', 'full'], ['telnet', 'pal'], ['ssh', 'pal']] as const)('a %s c
 test('file upload asks the relay, refuses a second request, and ends on the relay answer', () => {
   const { sent, ctrl, f } = setup({ filesDir: '/tmp/none' });
   f.handlers['file:upload']({});
-  expect(ctrl).toEqual([expect.stringMatching(/^upload \S+ 2097152 any web$/)]);
+  expect(ctrl).toEqual([expect.stringMatching(/^upload \S+ 52428800 any web$/)]);
   f.handlers['file:upload']({});
-  expect(sent.pop()!.data.error).toBe('A picture upload is already waiting.');
+  expect(sent.pop()!.data.error).toBe('An upload is already waiting.');
   f.onUploadResult('fail Transfer cancelled.');
   expect(sent.pop()!.data.error).toBe('Transfer cancelled.');
   f.handlers['file:upload']({});

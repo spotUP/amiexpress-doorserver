@@ -50,13 +50,13 @@ describe('Partyline media commands', () => {
     type(s, '/join #general');
     type(s, '/upload');
     expect(ctrl).toEqual([expect.stringMatching(new RegExp(`^upload ${s.roomId} \\d+ image web$`))]);
-    type(s, '/upload'); expect(last(s)).toBe('A picture upload is already waiting.');
+    type(s, '/upload'); expect(last(s)).toBe('An upload is already waiting.');
     s.upload(Buffer.from('fail too big', 'latin1'));
     expect(last(s)).toBe('too big');
     const tn = open('ann', { upload: 'none', conn: 'telnet' });
     tn.run(true, (db, ctx) => createRoom(db, ctx, { name: 'other' }));
     type(tn, '/join #other'); type(tn, '/upload');
-    expect(last(tn)).toBe('Picture upload is not available from this client.');
+    expect(last(tn)).toBe('Upload is not available from this client.');
   });
 
   it('/files lists, refuses get, and deletes by number', () => {
