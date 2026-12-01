@@ -52,14 +52,6 @@ function targetUser(db: Database.Database, b: Body): string {
   return u as string;
 }
 
-export function chargeMessage(ctx: ChatCtx): void {
-  charge([
-    // A relay session carries many authors: each one gets its own allowance.
-    { key: `chat:msg:${ctx.relayOf ? `${ctx.sid}:${ctx.user}` : ctx.sid ?? ctx.user}`, limit: { max: CHAT_LIMITS.messagesPerSession, windowSeconds: CHAT_LIMITS.messagesPerSessionWindowSeconds } },
-    { key: `chat:board:${ctx.boardId}`, limit: { max: CHAT_LIMITS.messagesPerBoardPerMinute, windowSeconds: 60 } },
-  ]);
-}
-
 export function requireSession(ctx: ChatCtx): void {
   if (!ctx.sid) throw new SurfaceError('unauthorized', 401, 'this needs a chat session');
 }
@@ -444,7 +436,6 @@ export function postMessage(db: Database.Database, ctx: ChatCtx, roomId: string,
   requireMemberOf(db, roomId, ctx);
   requireNotMuted(db, roomId, ctx.user);
   requireVoice(db, room, ctx);
-  chargeMessage(ctx);
   let replyTo: string | null = null;
   if (typeof b.replyTo === 'string' && b.replyTo) {
     const target = getMessage(db, b.replyTo);
@@ -642,7 +633,6 @@ export function postDm(db: Database.Database, ctx: ChatCtx, peer: string, b: Bod
   const dup = db.prepare('SELECT id, seq, thread_id FROM chat_dm_messages WHERE sender = ? AND client_id = ?').get(ctx.user, cid) as
     | { id: string; seq: number; thread_id: string } | undefined;
   if (dup) return { id: dup.id, seq: dup.seq, threadId: dup.thread_id };
-  chargeMessage(ctx);
   const [a, c] = [ctx.user, peer].sort((p, q) => p.toLowerCase().localeCompare(q.toLowerCase()));
   const id = newId('d');
   db.prepare('INSERT INTO chat_dm_messages (id, seq, thread_id, dm_a, dm_b, sender, content, client_id, created_at) VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?)').run(
@@ -676,7 +666,6 @@ export function postDmGroup(db: Database.Database, ctx: ChatCtx, b: Body): DmPos
   const dup = db.prepare('SELECT id, seq, thread_id FROM chat_dm_messages WHERE sender = ? AND client_id = ?').get(ctx.user, cid) as
     | { id: string; seq: number; thread_id: string } | undefined;
   if (dup) return { id: dup.id, seq: dup.seq, threadId: dup.thread_id };
-  chargeMessage(ctx);
   const threadId = dmGroupThreadId(members);
   const addMember = db.prepare('INSERT OR IGNORE INTO chat_dm_members (thread_id, user) VALUES (?, ?)');
   for (const m of members) addMember.run(threadId, m);

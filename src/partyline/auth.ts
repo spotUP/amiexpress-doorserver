@@ -16,6 +16,7 @@ import type { PlpHello, PlpRefusal } from '../../contract/partyline-types';
 import { BOARD_ID, plpKeyOf } from '../achievements/boards';
 import { validHandle } from '../chat/sessions';
 import { loginAccount } from '../chat/accounts';
+import { SurfaceError } from '../achievements/errors';
 import { parseKv } from './frames';
 
 export { plpKeyOf };
@@ -99,8 +100,9 @@ export function verifyAuth(db: Database.Database, hello: PlpHello, nonce: string
     try {
       loginAccount(db, hello.handle, mac.toString('utf8'));
       return { ok: true, boardId: '', boardName: '' };
-    } catch {
-      return { ok: false, reason: 'unauthenticated' };
+    } catch (err) {
+      // A locked account's right password is 403, as on the HTTP login.
+      return { ok: false, reason: err instanceof SurfaceError && err.status === 403 ? 'account_locked' : 'unauthenticated' };
     }
   }
   if (!BOARD_ID.test(hello.board) || !validHandle(hello.handle)) return { ok: false, reason: 'unauthenticated' };

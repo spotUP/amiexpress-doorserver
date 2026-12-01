@@ -15,7 +15,7 @@ import type { AchievementsConfig } from '../achievements/config';
 import { SurfaceError } from '../achievements/errors';
 import type { ChatConfig } from '../chat/config';
 import { expireSession, loginSession, newId, resolveSession } from '../chat/sessions';
-import { linkedAccount } from '../chat/accounts';
+import { linkedAccount, LOGIN_REFUSED } from '../chat/accounts';
 import type { NeedsAccountReply } from '../../contract/chat-types';
 import { encodeFrame, FrameDecoder, FrameError, kvPayload, readAck, seqPayload } from './frames';
 import { AccountForm, isNeedsAccount } from './account-form';
@@ -81,6 +81,7 @@ const REFUSAL_TEXT: Record<PlpRefusal, string> = {
   bad_hello: 'Partyline could not read this board\'s login. Ask the sysop to check the door setup.',
   unauthenticated: 'Partyline does not know this board key. Ask the sysop to check the door setup.',
   board_suspended: 'This board is suspended from Partyline.',
+  account_locked: LOGIN_REFUSED,
   rate_limited: 'Partyline is full for this board right now. Try again in a minute.',
   draining: 'Partyline is restarting. Try again in a moment.',
   login_timeout: 'Partyline login timed out.',

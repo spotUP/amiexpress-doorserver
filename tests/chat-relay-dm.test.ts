@@ -7,7 +7,6 @@ import request from 'supertest';
 import { makeAchievementsFixture } from './achievements/helpers';
 import type { AchievementsFixture } from './achievements/helpers';
 import { _stopChatSweepersForTests } from '../src/chat/sessions';
-import { CHAT_LIMITS } from '../contract/chat-types';
 
 // scrypt for the account test can pass 5 s under load.
 jest.setTimeout(30_000);
@@ -67,7 +66,7 @@ describe('relay boards: as on direct messages', () => {
     expect(other.status).toBe(400);
   });
 
-  it('POST /dm-group as zed sends from zed@DISCORD and enforces a rate limit per relayed author', async () => {
+  it('POST /dm-group as zed sends from zed@DISCORD', async () => {
     const bridge = await login(discordAuth, 'bridge');
     const alice = await login(fx.auth, 'alice');
     const bob = await login(fx.auth, 'bob');
@@ -79,14 +78,6 @@ describe('relay boards: as on direct messages', () => {
     const spoof = await call(alice, 'post', '/dm-group').send({ participants: [bob.user, bridge.user], content: 'x', clientId: cid(), as: 'zed' });
     expect(spoof.status).toBe(403);
 
-    // rate limit is zed's own: exhaust zed, yan still sends
-    let limited = 0;
-    for (let i = 0; i < CHAT_LIMITS.messagesPerSession + 2; i++) {
-      const r = await call(bridge, 'post', `/dm/${alice.user}`).send({ content: `m${i}`, clientId: cid(), as: 'zed' });
-      if (r.status === 429) limited++;
-    }
-    expect(limited).toBeGreaterThan(0);
-    expect((await call(bridge, 'post', `/dm/${alice.user}`).send({ content: 'yan', clientId: cid(), as: 'yan' })).status).toBe(201);
   });
 
   it('the relay board event stream carries dm events of its users (1:1 and group, sent and received); other boards do not see them', async () => {

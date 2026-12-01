@@ -7,8 +7,7 @@ import { openAchievementsDb } from '../src/achievements/db';
 import { makeAchievementsFixture } from './achievements/helpers';
 import type { AchievementsFixture } from './achievements/helpers';
 import { _stopChatSweepersForTests } from '../src/chat/sessions';
-import { _resetRateLimitsForTests } from '../src/achievements/ratelimit';
-import { CHAT_DEFAULT_ROOM_KEY, CHAT_LIMITS } from '../contract/chat-types';
+import { CHAT_DEFAULT_ROOM_KEY } from '../contract/chat-types';
 
 let fx: AchievementsFixture;
 beforeEach(() => { fx = makeAchievementsFixture(); });
@@ -170,17 +169,12 @@ describe('chat surface', () => {
     expect((await api('get', '/rooms', sid)).status).toBe(401);
   });
 
-  it('refuses the message after the per-session limit with 429 and Retry-After', async () => {
-    _resetRateLimitsForTests();
+  it('accepts a burst of 30 messages: LIVECHAT has no chat flood limit', async () => {
     const sid = await login('flood');
     const id = (await api('post', '/rooms', sid).send({ name: 'floodroom' })).body.id as string;
     expect((await api('post', `/rooms/${id}/join`, sid)).status).toBe(200);
-    for (let i = 0; i < CHAT_LIMITS.messagesPerSession; i++) {
-      expect((await api('post', `/rooms/${id}/messages`, sid).send({ content: `m${i}`, clientId: `f${i}` })).status).toBe(201);
-    }
-    const over = await api('post', `/rooms/${id}/messages`, sid).send({ content: 'one too many', clientId: 'over' });
-    expect(over.status).toBe(429);
-    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
-    _resetRateLimitsForTests();
+    const statuses: number[] = [];
+    for (let i = 0; i < 30; i++) statuses.push((await api('post', `/rooms/${id}/messages`, sid).send({ content: `m${i}`, clientId: `f${i}` })).status);
+    expect(statuses).toEqual(Array(30).fill(201));
   });
 });

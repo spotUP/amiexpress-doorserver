@@ -90,6 +90,7 @@ Refusals are one `D` with a plain text screen, then `X <reason>`, then close:
 | `bad_hello` | no `board` or `handle` |
 | `unauthenticated` | unknown board, no `plp_key`, invalid handle, wrong MAC (one answer for all, like `/chat/v1` 401) |
 | `board_suspended` | the board is suspended (403 on `/chat/v1`) |
+| `account_locked` | direct account login (`board` empty) to a locked account with the right password; shows LIVECHAT's "That account cannot log on. Call the board to find out why." (403 on `/chat/v1` login) |
 | `rate_limited` | the board is over its chat session cap or login rate |
 | `draining` | the hub is restarting |
 | `login_timeout` | no `A` within 10 seconds |

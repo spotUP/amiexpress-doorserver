@@ -102,7 +102,7 @@ export interface PlpWelcome {
 }
 
 /** Refusal reasons a hub writes in `X` after a refusal screen. */
-export type PlpRefusal = 'old_client' | 'bad_hello' | 'unauthenticated' | 'board_suspended' | 'rate_limited' | 'draining' | 'login_timeout';
+export type PlpRefusal = 'old_client' | 'bad_hello' | 'unauthenticated' | 'board_suspended' | 'account_locked' | 'rate_limited' | 'draining' | 'login_timeout';
 
 export const PLP_LIMITS = {
   /** HELLO and AUTH must both arrive within this many ms of connecting. */

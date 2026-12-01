@@ -8,7 +8,7 @@ import type { BoardAccountReply, NeedsAccountReply, RegisterViaBoardRequest } fr
 import type { PlpFrame } from '../contract/partyline-types';
 import { _clearBoardKeyCacheForTests } from '../src/achievements/boards';
 import { withAchievementsDb } from '../src/achievements/db';
-import { linkAccount, registerAccount } from '../src/chat/accounts';
+import { linkAccount, LOGIN_REFUSED, registerAccount } from '../src/chat/accounts';
 import { _stopChatSweepersForTests } from '../src/chat/sessions';
 import { AccountForm, FORM_TEXT } from '../src/partyline/account-form';
 import type { AccountFormInfo, AccountGateway } from '../src/partyline/account-form';
@@ -191,9 +191,10 @@ describe('PLP login without an account link', () => {
         sock.write(encodeFrame('H', kvPayload({ proto: '1.0', client: 'test/1', board: password ? '' : fx.boardId, handle: password ? 'spotty' : 'spot', cols: 80, rows: 25, ...(resume ? { resume } : {}) })));
         const nonce = (await n).payload.toString('latin1');
         const w = Promise.race([frame('W'), frame('X')]);
+        const d = frame('D');
         sock.write(password ? encodeFrame('A', password) : encodeFrame('A', authMac(plpKeyOf(fx.boardKey.split('.').slice(1).join('.')), nonce, fx.boardId, 'spot')));
         const got = await w;
-        return got.type === 'W' ? parseKv(got.payload).get('resume') ?? '' : `refused ${got.payload.toString('latin1')}`;
+        return got.type === 'W' ? parseKv(got.payload).get('resume') ?? '' : `refused ${got.payload.toString('latin1')}${(await d).payload.subarray(4).toString('latin1').trimEnd()}`;
       } finally {
         sock.destroy();
       }
@@ -207,7 +208,10 @@ describe('PLP login without an account link', () => {
       const direct = await login(undefined, 'partyon123');
       expect(direct).toMatch(/^[0-9a-f]{32}$/);
       expect(screens.at(-1)).toMatchObject({ sid: direct, user: 'Spotty', boardId: '' });
-      expect(await login(undefined, 'wrong-password')).toBe('refused unauthenticated');
+      expect(await login(undefined, 'wrong-password')).toMatch(/^refused unauthenticated\r\n/);
+      // A locked account's right password gets LIVECHAT's lockout words, as the HTTP login does.
+      withAchievementsDb(fx.ach, (db) => db.prepare("UPDATE players SET locked = 1 WHERE handle = 'Spotty' COLLATE NOCASE").run());
+      expect(await login(undefined, 'partyon123')).toBe(`refused account_locked\r\n${LOGIN_REFUSED}`);
     } finally {
       await hub.drain();
     }
