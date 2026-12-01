@@ -101,20 +101,45 @@ export class DrawState {
   }
 }
 
+/** SDK theme/chrome.ts railStream: a seeded ring of rail runs and gaps, read from `offset`. */
+export function railStream(rail: string, width: number, offset = 0, seed = 1): string {
+  if (!rail || width <= 0) return '';
+  let state = (seed >>> 0) || 1;
+  const next = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 0x100000000; };
+  const ringLength = Math.max(width * 2, 64);
+  let ring = '';
+  while (ring.length < ringLength) {
+    const runMarks = 2 + Math.floor(next() * 7);
+    const gap = 1 + Math.floor(next() * 3);
+    ring += rail.repeat(runMarks) + ' '.repeat(gap);
+  }
+  const start = ((offset % ring.length) + ring.length) % ring.length;
+  return (ring + ring).slice(start, start + width);
+}
+
+/** SDK attachMasthead timing: six barGrowFrames at 60 ms, then the stream slides one column per 50 ms tick. */
+export const MASTHEAD_GROW_FRAMES = 6, MASTHEAD_GROW_MS = 60, MASTHEAD_SLIDE_MS = 50;
+
+/** The rail run of the masthead `ms` milliseconds after it first showed (LIVECHAT seed nodeId * 7 + 3). */
+export function mastheadRun(width: number, ms: number, node: number): string {
+  const grow = MASTHEAD_GROW_FRAMES * MASTHEAD_GROW_MS;
+  if (ms < grow) return '/'.repeat(Math.round((width * (Math.floor(ms / MASTHEAD_GROW_MS) + 1)) / MASTHEAD_GROW_FRAMES)).padEnd(width);
+  return railStream('/', width, Math.floor((ms - grow) / MASTHEAD_SLIDE_MS), node * 7 + 3).padEnd(width);
+}
+
+/** True when the menubar has room for the masthead (LIVECHAT menu-bar.ts: MASTHEAD_TITLE plus six columns of rail). */
+export function mastheadFits(cols: number): boolean { return cols - MENU_TEXT.length >= MASTHEAD_TITLE.length + 6; }
+
 function drawMenubar(c: Cells, m: Model): void {
   const p = m.pal, w = c.cols;
   c.bar(0, 0, w, MENU_TEXT, p.barInk, p.accent, 0);
   // LIVECHAT menu-bar.ts: the masthead runs from menusEndColumn() (the menus' 40 columns) and shows only when it
-  // fits MASTHEAD_TITLE plus six columns of rail. shortcut: a still rail, not the SDK door-chrome animation.
+  // fits; the SDK door-chrome animation draws `${rail(run)} ${ink(title)}` in room - 1 columns.
   const start = MENU_TEXT.length;
-  if (w - start < MASTHEAD_TITLE.length + 6) return;
-  c.pen(p.accent, p.accent, 0);
-  c.fill(0, start, 1, w - 12 - start + 1, 0x2f);
-  c.pen(p.grey, p.accent, 0);
-  c.put(0, w - 11, 0x20);
-  c.put(0, w - 1, 0x20);
-  c.pen(p.ink, p.accent, 0);
-  c.text(0, w - 10, MASTHEAD_TITLE, 9);
+  if (!mastheadFits(w)) return;
+  // mastheadOnBar: rail and title both take snapToReadable(ground, accent), the bar's own ink.
+  c.pen(p.barInk, p.accent, 0);
+  c.text(0, start, mastheadRun(w - 11 - start, m.mastMs, m.node) + ' ' + MASTHEAD_TITLE + ' ', w - start);
 }
 
 function drawSideItem(c: Cells, m: Model, it: Side, row: number, col: number, width: number, sel: boolean): void {

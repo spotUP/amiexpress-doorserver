@@ -126,6 +126,8 @@ export class Model {
   lines: Line[] = []; linesGen = 0;
   /** LIVECHAT's animation frame (createAnimationManager fps 10): the screen tick advances it while an effect is on screen. */
   fxFrame = 0;
+  /** Milliseconds since the masthead first showed; the screen tick advances it (SDK attachMasthead clock). */
+  mastMs = 0;
   side: Side[] = []; sideSel = 0; sidebarHidden = false;
   /** LIVECHAT Alt+L preset (0 Standard, 1 Wide Sidebar, 2 Vertical Split) and Alt+F maximized pane (0 none, PANE_CHAT, PANE_SIDEBAR); session-only, as in LIVECHAT. */
   layout = 0; maxPane = 0;

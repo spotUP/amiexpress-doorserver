@@ -21,6 +21,7 @@ import type { ScreenInfo } from '../src/partyline/session';
 
 export function mainState(cols: number, rows: number): Model {
   const m = new Model(cols, rows);
+  m.mastMs = 300; // the masthead's last grow frame: a full rail, still between slides
   m.focus = -1;
   m.handle = 'Guest'; m.room = 'general'; m.paneLabel = 'general - General chat';
   m.side.push(newSide(SIDE_HEAD, false, 'TEXT CHANNELS'), newSide(SIDE_ROOM, true, 'general'), newSide(SIDE_USER, false, 'carol'),

@@ -31,7 +31,7 @@ import { M_FG } from './cells';
 import { PICTURE, rgbCube } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
-import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_COMMAND, MENU_ITEMS, MENU_LABELS } from './draw';
+import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits } from './draw';
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
@@ -141,7 +141,7 @@ export class HubScreen implements PartylineScreen {
     this.prefsLoad();
     this.fillSidebar();
     this.off = onEvents(() => this.take());
-    this.tick = setInterval(() => { if (this.typingTick() || this.fxTick() || this.canvas.idle()) this.info.markDirty(); }, TICK_MS);
+    this.tick = setInterval(() => { if (this.typingTick() || this.fxTick() || this.mastTick() || this.canvas.idle()) this.info.markDirty(); }, TICK_MS);
     this.tick.unref?.();
   }
 
@@ -476,6 +476,13 @@ export class HubScreen implements PartylineScreen {
     if (this.dmThread !== '' || this.roomId === '') return;
     if (input === this.typingSent) { this.typingPending = false; return; }
     if (input === '' || this.typingWait <= 0) this.typingSend(input); else this.typingPending = true;
+  }
+
+  /** SDK attachMasthead: the rail moves every tick while the masthead shows; the cell diff sends only row-0 changes. */
+  private mastTick(): boolean {
+    if (!mastheadFits(this.cells.cols)) return false;
+    this.model.mastMs += TICK_MS;
+    return true;
   }
 
   private fxTicks = 0;
