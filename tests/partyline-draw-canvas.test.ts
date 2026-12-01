@@ -125,7 +125,8 @@ describe('Partyline /draw canvas', () => {
     expect(a.canvas.on).toBe(false);
     type(a, '/leave');
     a = reopen(a);
-    expect(a.model.room).toBe('general'); // a left room is not rejoined
+    expect(a.model.room).not.toBe('paint'); // a left room is not rejoined
+    expect(a.model.room).toBe('#uprough'); // no stored room: the default channel opens, as on a fresh entry (1b85775)
   });
 
   it('a fresh entry opens the default channel like LC, not the first membership or the last session (#artroom canvas)', () => {

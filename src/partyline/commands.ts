@@ -15,7 +15,7 @@ import { openPreview } from '../chat/files';
 import fs from 'fs';
 import { SurfaceError } from '../achievements/errors';
 import { CMD_HELP } from './ui/slash';
-import { EMOJI, emojiBuiltin, NOTE, SIDE_USER } from './ui/model';
+import { EMOJI, emojiBuiltin, NOTE, roomTag, SIDE_USER } from './ui/model';
 import { stamp } from './ui/screen';
 import type { HubScreen } from './ui/screen';
 
@@ -149,21 +149,21 @@ function leaveTyped(s: HubScreen): void {
   s.model.paneLabel = '';
   s.model.lines = [];
   s.model.linesChanged();
-  s.systemLine(`Left #${name.slice(0, 40)}`);
+  s.systemLine(`Left ${roomTag(name, 40)}`);
 }
 
 function listRoomsTyped(s: HubScreen): void {
   const rooms = s.tryRun(false, (db, ctx) => listRooms(db, ctx));
   if (!rooms) return;
   s.systemLine(`Found ${rooms.length} room${rooms.length === 1 ? '' : 's'}`);
-  for (const r of rooms) s.systemLine(`#${r.name.slice(0, 30)} (${r.id.slice(0, 40)})`);
+  for (const r of rooms) s.systemLine(`${roomTag(r.name, 30)} (${r.id.slice(0, 40)})`);
 }
 
 function listWho(s: HubScreen): void {
   const rows = s.tryRun(false, (db, ctx) => whoRows(db, ctx));
   if (!rows) return;
   s.systemLine('Who is on');
-  for (const r of rows) s.systemLine(`${r.user.slice(0, 24)} in #${r.room.slice(0, 24)}${r.sysop ? ' (sysop)' : ''}, idle ${r.idle}s`);
+  for (const r of rows) s.systemLine(`${r.user.slice(0, 24)} in ${roomTag(r.room, 24)}${r.sysop ? ' (sysop)' : ''}, idle ${r.idle}s`);
   if (rows.length === 0) s.systemLine('Nobody is on');
 }
 
@@ -239,7 +239,7 @@ function whoisTyped(s: HubScreen, rest: string): void {
   s.systemLine(`Board ${p.board.slice(0, 20)}, ${p.online ? 'online' : 'offline'}, last seen ${stamp(p.lastSeen)}, idle ${p.idle === '' ? 0 : p.idle}s`);
   // room_names_of: the profile carries room ids; the name comes from the room row.
   const names = p.sharedRooms === '' ? [] : s.tryRun(false, (db) => p.sharedRooms.split(',').map((id) => (db.prepare('SELECT name FROM chat_rooms WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? id)) ?? [];
-  if (names.length > 0) s.systemLine(`Shared rooms: ${names.map((n) => `#${n}`).join(', ').slice(0, 100)}`);
+  if (names.length > 0) s.systemLine(`Shared rooms: ${names.map((n) => roomTag(n, 40)).join(', ').slice(0, 100)}`);
 }
 
 /**
@@ -354,7 +354,7 @@ function deleteChannelTyped(s: HubScreen, rest: string): void {
   if (!hit) { s.systemLine(`Channel ${a.slice(0, 40)} not found`); return; }
   if (s.tryRun(true, (db, ctx) => { deleteRoom(db, ctx, hit.id); return true; })) {
     if (hit.id === s.roomId) { s.roomId = ''; s.model.room = ''; s.model.paneLabel = ''; s.model.lines = []; s.model.linesChanged(); }
-    s.systemLine(`Deleted #${hit.name.slice(0, 40)}`);
+    s.systemLine(`Deleted ${roomTag(hit.name, 40)}`);
   }
 }
 

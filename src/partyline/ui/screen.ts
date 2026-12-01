@@ -28,7 +28,7 @@ import { encodeKittyDelete, encodeKittyImage, encodeKittyPlace } from '../kitty-
 import type { KittyCrop } from '../kitty-encode';
 import type { Rect } from './overlays';
 import { M_FG } from './cells';
-import { PICTURE, rgbCube } from './model';
+import { PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
 import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits } from './draw';
@@ -571,10 +571,10 @@ export class HubScreen implements PartylineScreen {
     this.model.linesChanged();
     this.msgNumber = 0;
     this.cursor = Math.max(this.cursor, r.since);
-    this.systemLine(`Joined #${r.name.slice(0, 40)} (${r.members} users)`);
+    this.systemLine(`Joined ${roomTag(r.name, 40)} (${r.members} users)`);
     // Once per session: joinRoom clears the lines, so the invite rides on the first join.
     if (!this.invited) { this.invited = true; this.systemLine(`Join our Discord server (bridged to Partyline): ${DISCORD_INVITE}`); }
-    this.note(ACTIVITY_LINE, `Joined #${r.name.slice(0, 40)}`);
+    this.note(ACTIVITY_LINE, `Joined ${roomTag(r.name, 40)}`);
     this.takeHistory(r.id, false, r.lastRead);
     this.readCurrent();
     this.fillSidebar();

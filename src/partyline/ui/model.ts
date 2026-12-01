@@ -603,3 +603,6 @@ export function typingMarked(m: Model, t: Typing, cap = MARKED_CAP): string {
   else b.ch(32);
   return b.s;
 }
+
+/** '#name' for display; board rooms are already named '#chan', so never print '##'. */
+export const roomTag = (name: string, max: number): string => `#${name.replace(/^#/, '').slice(0, max)}`;

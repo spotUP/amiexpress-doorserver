@@ -15,6 +15,7 @@ import { livechatDoorDir } from './livechat-host';
 import { joinVoiceHub, type VoiceSession } from './livechat-voice';
 import { loadLivechat, VoiceVideo, type RenderMode } from './voice-video';
 import type { Cells } from './ui/cells';
+import { roomTag } from './ui/model';
 import type { DrawState } from './ui/draw';
 import type { HubScreen } from './ui/screen';
 
@@ -105,7 +106,7 @@ export class HubMedia {
       if (!rows) return;
       this.listed = rows.map((r) => ({ id: r.id, name: r.name }));
       if (rows.length === 0) { s.systemLine('No files shared in this room yet. /upload shares a picture.'); return; }
-      s.systemLine(`Files in #${s.model.room.slice(0, 40)}:`);
+      s.systemLine(`Files in ${roomTag(s.model.room, 40)}:`);
       rows.slice(0, 50).forEach((r, i) => s.systemLine(`  ${i + 1}. ${r.name.slice(0, 50)} (${Math.max(1, Math.round(r.size / 1024))} KB, ${r.kind}) by ${r.label.slice(0, 24)}`));
       s.systemLine('/files delete <number> removes one.');
       return;

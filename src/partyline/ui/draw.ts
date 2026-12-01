@@ -8,7 +8,7 @@ import { Cells, Hits, DEFAULT, BOLD, BG_DEFAULT, REVERSE, menuWidth, wrap } from
 import { cover, drawOverlays, OverlayState, Rect } from './overlays';
 import { CMD_HELP, drawSlash } from './slash';
 import { atGhostTail } from './at-complete';
-import { Model, Line, Side, inputCol, inputMarked, inputVisible, lineMarked, mentionsSelf, typingMarked, SIDE_HEAD, SIDE_ROOM, SIDE_USER, FOCUS_INPUT, FOCUS_SIDEBAR } from './model';
+import { Model, Line, Side, inputCol, inputMarked, inputVisible, lineMarked, mentionsSelf, typingMarked, SIDE_HEAD, SIDE_ROOM, SIDE_USER, FOCUS_INPUT, FOCUS_SIDEBAR, roomTag } from './model';
 
 export const HIT_NONE = 0, HIT_MENU = 1, HIT_DROPDOWN = 2, HIT_SIDEBAR = 3, HIT_CHAT = 4, HIT_INPUT = 5,
   HIT_STATUS = 6, HIT_POPUP = 7, HIT_SCROLLBAR = 12; // the C lc_hit numbers
@@ -270,7 +270,7 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState): { cr: 
   if (chat) drawChat(c, m, d, chat.top, chat.h, chat.left, chat.w);
   else d.chatRows = 0;
   const caret = drawInput(c, m, d);
-  c.bar(H - 1, 0, W, `@${m.handle.slice(0, 30)} | Node ${m.node} | #${m.room.slice(0, 40)} | [L] [*] | F1:Help F4:Emoji`, p.ink, DEFAULT, 0);
+  c.bar(H - 1, 0, W, `@${m.handle.slice(0, 30)} | Node ${m.node} | ${roomTag(m.room, 40)} | [L] [*] | F1:Help F4:Emoji`, p.ink, DEFAULT, 0);
   if (m.menu >= 0) {
     c.pen(p.ink, DEFAULT, 0);
     const mw = c.menu(1, MENU_COL[m.menu] - 1, MENU_ITEMS[m.menu], m.menuSel, p.accent, p.ink, p.accent);
