@@ -21,7 +21,14 @@ import { userHistory } from '../../chat/notes';
 import { botUsers, loginSession, getScreenPlace, newId, resolveSession, setScreenPlace } from '../../chat/sessions';
 import type { ChatCtx } from '../../chat/sessions';
 import { applyCanvasOps, dmHistory, dmThreads, postDm, postDmGroup, editMessage, getCanvas, getPrefs, joinRoom, listMemberships, markRead, roomHeadSeq, listPins, listRooms, entryHistory, memberUsers, postMessage, profileOf, reactionRows, roomMembers, search, setPrefs, setPresence, setTyping, threadHistory } from '../../chat/store';
-import type { PartylineScreen, ScreenFactory, ScreenInfo } from '../session';
+import type { PartylineScreen, RenderPart, ScreenFactory, ScreenInfo } from '../session';
+import fs from 'fs';
+import { openPreview } from '../../chat/files';
+import { encodeKittyDelete, encodeKittyImage, encodeKittyPlace } from '../kitty-encode';
+import type { KittyCrop } from '../kitty-encode';
+import type { Rect } from './overlays';
+import { M_FG } from './cells';
+import { PICTURE, rgbCube } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
 import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_ITEMS, MENU_LABELS } from './draw';
@@ -31,7 +38,7 @@ import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, H
   MODAL_MESSAGE, MODAL_NONE, MODAL_QUIT, MODAL_RECONNECT, formatItems, OverlayState, pickCats, pickList, pickMove,
   SEARCH_MAX, SET_ANNOUNCE, SET_DND, SET_DOORS, SET_FILES, SET_ITEMS, SET_LOGINS, SET_MESSAGES, SET_MUTE, SET_ONLINE, SET_STAMPS, SET_TYPING, DISCORD_INVITE } from './overlays';
 import { CMD_HELP, slashComplete, slashGhost, slashMatch, slashPickKind, slashScroll } from './slash';
-import { allEmoji, C_ALIAS, canonical, loadCustomEmoji, runCommand } from '../commands';
+import { allEmoji, C_ALIAS, canonical, loadCustomEmoji, RAMP, runCommand } from '../commands';
 import { completeAtMention } from './at-complete';
 import type { Line } from './model';
 import type { AtCycle } from './at-complete';
@@ -106,6 +113,13 @@ export class HubScreen implements PartylineScreen {
 
   /** Pictures and files the hub announced this session (livechat.c shared_files[], 1-based /view N). */
   readonly shared: { id: string; name: string; kind: string }[] = [];
+  /** livechat.c pics[]: the inline pictures stored in a kitty caller's terminal, a ring of PIC_MAX ids. */
+  private readonly pics: (Pic | undefined)[] = [];
+  private picSerial = 0;
+  /** Kitty APC bytes for the next frame's G part (store, delete, place), in order. */
+  kout = '';
+  /** livechat.c view_kitty: /view put image PIC_ID_VIEW over the view box. */
+  private viewKitty = false;
   /** /files, /upload and voice (../media.ts). */
   readonly av: HubMedia = new HubMedia(this);
   /** The caller's bytes are UTF-8 (hello charset); latin1 callers keep the byte path. */
@@ -793,7 +807,10 @@ export class HubScreen implements PartylineScreen {
       const [name = '', , kind = ''] = e.text.split('|');
       if (e.ref && this.shared.length < 64) {
         this.shared.push({ id: e.ref, name: name.slice(0, 63), kind: kind.slice(0, 11) });
-        if (kind === 'image') m.addLine(newLine(SYSTEM, '', '', `${e.user.slice(0, 30)} shared a picture: ${name.slice(0, 60)} (/view)  #${this.shared.length} [PICTURE] ${name.slice(0, 60)}`));
+        if (kind === 'image') {
+          m.addLine(newLine(SYSTEM, '', '', `${e.user.slice(0, 30)} shared a picture: ${name.slice(0, 60)} (/view)  #${this.shared.length} [PICTURE] ${name.slice(0, 60)}`));
+          this.picInsert(e.ref);
+        }
         // A terminal cannot play it: name it so the caller knows to watch in web chat.
         else if (kind === 'video') m.addLine(newLine(SYSTEM, '', '', `${e.user.slice(0, 30)} shared a video: ${name.slice(0, 60)} (watch in web chat)  #${this.shared.length} [VIDEO] ${name.slice(0, 60)}`));
       }
@@ -1011,7 +1028,7 @@ export class HubScreen implements PartylineScreen {
     if (o.settings) { this.settingsKey(k); return; }
     if (o.search) { this.searchKey(k); return; }
     if (o.view) {
-      if (k === K_ESC || k === 0x71) o.view = false;
+      if (k === K_ESC || k === 0x71) { o.view = false; this.viewKittyClose(); }
       else if (k === K_DOWN && o.viewTop < o.viewText.length - 1) o.viewTop++;
       else if (k === K_UP && o.viewTop > 0) o.viewTop--;
       return;
@@ -1628,10 +1645,88 @@ export class HubScreen implements PartylineScreen {
     this.info.quit?.();
   }
 
-  render(full: boolean): Buffer {
+  /** livechat.c pic_insert: the picture under its announcement. Kitty: store it (a=t) and add its blank PICTURE rows,
+   *  placed after each frame by picsUpdate. Otherwise the TS door's coloured ASCII cells, one row per line. */
+  private picInsert(fid: string): void {
+    if (!this.filesDir) return;
+    const d = this.drawState, m = this.model, kitty = !!this.info.hello.kitty;
+    const width = d.chatWidth > 6 ? d.chatWidth - 2 : this.cells.cols > 40 ? this.cells.cols - 34 : 36;
+    const pv = this.tryRun(false, (db, ctx) => openPreview(db, this.filesDir, ctx, fid, kitty ? 'png' : 'rgb', kitty ? width : Math.min(PIC_TEXT_COLS, width), kitty ? 64 : PIC_TEXT_ROWS));
+    if (!pv) return;
+    const [oc, orows] = pv.cells.split('x').map(Number);
+    if (!(oc >= 1 && orows >= 1)) return;
+    const data = fs.readFileSync(pv.path);
+    if (!kitty) {
+      for (let r = 0; r < orows; r++) {
+        let s = ' ';
+        for (let c = 0; c < oc; c++) {
+          const i = (r * oc + c) * 3;
+          const ch = RAMP[Math.min(9, Math.floor((299 * data[i] + 587 * data[i + 1] + 114 * data[i + 2]) * 9 / 255000))];
+          s += String.fromCharCode(M_FG, rgbCube((data[i] << 16) | (data[i + 1] << 8) | data[i + 2])) + ch;
+        }
+        const l = newLine(PICTURE); l.text = s; m.addLine(l);
+      }
+      return;
+    }
+    const slot = this.picSerial % PIC_MAX, old = this.pics[slot];
+    if (old) this.kout += encodeKittyDelete(old.kid, false); // the ring reuses the oldest id
+    const p: Pic = { serial: ++this.picSerial, kid: slot + 1, cols: oc, rows: Math.min(orows, PIC_ROWS_MAX), pw: 0, ph: 0, pieces: 0, at: '' };
+    if (data.length >= 24 && data.toString('latin1', 1, 4) === 'PNG') { p.pw = data.readUInt32BE(16); p.ph = data.readUInt32BE(20); } // IHDR
+    this.pics[slot] = p;
+    this.kout += encodeKittyImage({ png: data }, { id: p.kid, quiet: 2, place: false }) ?? '';
+    for (let i = 0; i < p.rows; i++) { const l = newLine(PICTURE); l.id = `pic${p.serial}`; l.number = i; m.addLine(l); }
+    m.scroll = 0;
+  }
+
+  /** livechat.c pics_update: after a frame, place each picture's visible rows, cut around open overlays, or remove it. */
+  private picsUpdate(hide: boolean): void {
+    const d = this.drawState, m = this.model;
+    hide = hide || !this.info.hello.kitty || d.chatRows === 0;
+    for (const p of this.pics) {
+      if (!p) continue;
+      let first = -1, skip = 0, shown = 0;
+      for (let r = 0; !hide && r < d.chatRows; r++) {
+        const li = d.chatRowLine[r], l = li >= 0 ? m.lines[li] : undefined;
+        if (l && l.kind === PICTURE && l.id === `pic${p.serial}`) { if (first < 0) { first = r; skip = l.number; } shown++; }
+      }
+      if (shown === 0) { if (p.at !== '') { this.kout += encodeKittyDelete(p.kid, true); p.at = ''; } p.pieces = 0; continue; }
+      const row = d.chatBody + first, col = d.chatLeft;
+      let tiles = picPieces(row, col, shown, p.cols, d.covers);
+      const cut = tiles.length !== 1 || tiles[0].cols !== p.cols || tiles[0].rows !== shown;
+      if (cut && (p.pw <= 0 || p.ph <= 0)) tiles = []; // without a pixel size no piece can be cut
+      const at = `${first}:${d.chatBody}:${col}:${skip}:${shown}|` + tiles.map((t) => `${t.row},${t.col},${t.rows},${t.cols};`).join('');
+      if (at === p.at) continue;
+      // A picture still in view moves by placing it again with the same p=; spare pieces go one placement at a time.
+      if (p.pieces > 0 && tiles.length === 0) this.kout += encodeKittyDelete(p.kid, true);
+      else for (let t = tiles.length; t < p.pieces; t++) this.kout += encodeKittyDelete(p.kid, true, PIC_PLACEMENT + t);
+      p.at = at; p.pieces = tiles.length;
+      if (!cut) this.kout += picPlace(p, row, col, skip, shown);
+      else tiles.forEach((t, i) => { this.kout += picPlacePiece(p, t.row, t.col, t.col - col, skip + t.row - row, t.cols, t.rows, i); });
+    }
+  }
+
+  /** livechat.c view_kitty_open: /view N full size over the view box; Esc deletes it. False when the fetch failed. */
+  viewKittyOpen(fid: string, name: string): boolean {
+    const rows = this.cells.rows, cols = this.cells.cols, h = rows - 2, w = Math.min(cols - 4, 76);
+    const pv = this.tryRun(false, (db, ctx) => openPreview(db, this.filesDir, ctx, fid, 'png', w - 2, h - 2));
+    if (!pv) return false;
+    const [oc, orows] = pv.cells.split('x').map(Number);
+    this.viewOpen(name, ['', '', 'Press ESC to close']);
+    this.kout += (encodeKittyImage({ png: fs.readFileSync(pv.path) }, { id: PIC_ID_VIEW, quiet: 2, place: false }) ?? '')
+      + picPlace({ serial: 0, kid: PIC_ID_VIEW, cols: oc, rows: orows, pw: 0, ph: 0, pieces: 0, at: '' }, Math.trunc((rows - h) / 2) + 1, Math.trunc((cols - w) / 2) + 1, 0, orows);
+    this.viewKitty = true;
+    return true;
+  }
+  private viewKittyClose(): void {
+    if (!this.viewKitty) return;
+    this.viewKitty = false;
+    this.kout += encodeKittyDelete(PIC_ID_VIEW, false);
+  }
+
+  render(full: boolean): Buffer | RenderPart[] {
     // Leaving: hand the board a clean screen, as LIVECHAT's cleanup and every door exit do.
     if (this.quitting) return Buffer.from((this.info.hello.mouse ? '\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1006l' : '') + '\x1b[0m\x1b[2J\x1b[H\x1b[?25h', 'latin1');
-    if (full) this.cells.invalidate();
+    if (full) { this.cells.invalidate(); for (const p of this.pics) if (p) p.at = ''; }
     // livechat.c present: the typing rows show the time of this frame (hhmm_now into typing_time).
     if (this.model.typing.length > 0) this.model.typingTime = stamp(Math.floor(Date.now() / 1000));
     const onCanvas = this.canvas.on && this.over.modal === MODAL_NONE; // lc_draw: the canvas instead of the chat while drawing
@@ -1645,7 +1740,12 @@ export class HubScreen implements PartylineScreen {
     this.osc = '';
     // The terminal bytes are in the caller's own charset (hello charset=):
     // UTF-8 for the web and modern doors, latin1 for the Amiga and kin.
-    return Buffer.from(mouseOn + this.cells.present(onCanvas || (this.model.focus === FOCUS_INPUT && this.model.menu < 0), cr, cc), this.utf8 ? 'utf8' : 'latin1');
+    const out = Buffer.from(mouseOn + this.cells.present(onCanvas || (this.model.focus === FOCUS_INPUT && this.model.menu < 0), cr, cc), this.utf8 ? 'utf8' : 'latin1');
+    if (this.info.hello.kitty) this.picsUpdate(onCanvas);
+    const g = this.kout;
+    this.kout = '';
+    // session.ts sends G parts to a kitty=1 caller only, after the frame they sit on.
+    return g === '' ? out : [{ type: 'D', bytes: out }, { type: 'G', bytes: Buffer.from(g, 'latin1') }];
   }
 
   /** session.ts `U` and `M` frames: upload results, the board's Add Note answer, and voice media. */
@@ -1660,6 +1760,51 @@ export class HubScreen implements PartylineScreen {
   /** A status line in the chat log (LC's addSystemMessage), e.g. the hub's restart notice. */
   notice(text: string): void { this.systemLine(text); }
   close(): void { clearTimeout(this.selectTimer); clearInterval(this.tick); this.typingStop(); this.off(); this.av.close(); }
+}
+
+// livechat.c LC_PIC_*: inline picture ids 1..24, the /view id, rows cap, first placement id, pieces cap; the TS door's text preview size.
+const PIC_MAX = 24, PIC_ID_VIEW = 30, PIC_ROWS_MAX = 60, PIC_PLACEMENT = 1, PIC_PIECES_MAX = 8, PIC_TEXT_COLS = 40, PIC_TEXT_ROWS = 10;
+interface Pic { serial: number; kid: number; cols: number; rows: number; pw: number; ph: number; pieces: number; at: string }
+
+/** livechat.c rect_sub: the parts of a that b does not cover, up to four. */
+function rectSub(a: Rect, b: Rect): Rect[] {
+  const top = Math.max(a.row, b.row), bottom = Math.min(a.row + a.rows, b.row + b.rows);
+  const left = Math.max(a.col, b.col), right = Math.min(a.col + a.cols, b.col + b.cols);
+  if (bottom <= top || right <= left) return [a];
+  const out: Rect[] = [];
+  if (top > a.row) out.push({ row: a.row, col: a.col, rows: top - a.row, cols: a.cols });
+  if (bottom < a.row + a.rows) out.push({ row: bottom, col: a.col, rows: a.row + a.rows - bottom, cols: a.cols });
+  if (left > a.col) out.push({ row: top, col: a.col, rows: bottom - top, cols: left - a.col });
+  if (right < a.col + a.cols) out.push({ row: top, col: right, rows: bottom - top, cols: a.col + a.cols - right });
+  return out;
+}
+/** livechat.c pic_pieces: the screen pieces no overlay hides; none when a cover hides it all or it needs more than PIC_PIECES_MAX. */
+function picPieces(row: number, col: number, shown: number, cols: number, covers: Rect[]): Rect[] {
+  let tiles: Rect[] = [{ row, col, rows: shown, cols }];
+  for (const c of covers) {
+    const next = tiles.flatMap((t) => rectSub(t, c));
+    if (next.length > PIC_PIECES_MAX) return [];
+    tiles = next;
+  }
+  return tiles;
+}
+/** livechat.c pic_edge: the rounded pixel edge of cell boundary k of a picture px pixels over n cells. */
+const picEdge = (px: number, n: number, k: number): number => Math.min(px, Math.floor((2 * px * k + n) / (2 * n)));
+const placeAt = (row: number, col: number, apc: string): string => `\x1b7\x1b[${row + 1};${col + 1}H${apc}\x1b8`;
+/** livechat.c pic_place: the visible slice (skip rows cut off the top, shown rows left) at screen row/col, 0-based. */
+function picPlace(p: Pic, row: number, col: number, skip: number, shown: number): string {
+  let crop: KittyCrop | undefined;
+  if ((skip > 0 || shown < p.rows) && p.pw > 0 && p.ph > 0) {
+    const y = Math.floor((skip * p.ph * 2 + p.rows) / (2 * p.rows));
+    crop = { x: 0, y, w: p.pw, h: Math.max(1, Math.floor(((skip + shown) * p.ph * 2 + p.rows) / (2 * p.rows)) - y) };
+  }
+  return placeAt(row, col, encodeKittyPlace(p.kid, p.cols, shown, crop, PIC_PLACEMENT, 0));
+}
+/** livechat.c pic_place_piece: pcols x prows cells at screen srow/scol cut from picture cell col/row; edges shared with the neighbour. */
+function picPlacePiece(p: Pic, srow: number, scol: number, col: number, row: number, pcols: number, prows: number, i: number): string {
+  const x = Math.min(picEdge(p.pw, p.cols, col), p.pw - 1), y = Math.min(picEdge(p.ph, p.rows, row), p.ph - 1);
+  const crop = { x, y, w: Math.max(1, picEdge(p.pw, p.cols, col + pcols) - x), h: Math.max(1, picEdge(p.ph, p.rows, row + prows) - y) };
+  return placeAt(srow, scol, encodeKittyPlace(p.kid, pcols, prows, crop, PIC_PLACEMENT + i, 0));
 }
 
 export const chatScreen = (ach: AchievementsConfig, chat: ChatConfig, filesDir: string | null = null): ScreenFactory => (info) => new HubScreen(ach, chat, info, filesDir);

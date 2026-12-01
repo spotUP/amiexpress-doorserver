@@ -22,7 +22,7 @@ import type { HubScreen } from './ui/screen';
 export const C_ALIAS: Record<string, string> = { l: 'rooms', list: 'rooms', w: 'who', j: 'join', n: 'create', np: 'create', h: 'help', d: 'msg', 'clear-room': 'clear-room', clearroom: 'clear-room', 'archive-room': 'archive-room', 'mark-unread': 'mark-unread' };
 const C_DROP = new Set(['users', 'channels', '+1', '-1', 'heart', 'fire']);
 
-const RAMP = ' .:-=+*#%@';
+export const RAMP = ' .:-=+*#%@';
 
 /** livechat.c draw_typed and view_typed. The canvas is ./ui/canvas.ts (joining an art room opens it); /upload lives in ../media.ts. */
 function drawViewTyped(s: HubScreen, cmd: string, rest: string): void {
@@ -38,6 +38,7 @@ function drawViewTyped(s: HubScreen, cmd: string, rest: string): void {
   const f = files[n - 1];
   if (f.kind !== 'image') { s.systemLine('That file is not a picture'); return; }
   if (!s.filesDir) { s.systemLine('File sharing is off on this hub'); return; }
+  if (s.info.hello.kitty) { s.viewKittyOpen(f.id, f.name); return; }
   {
     const pv = s.tryRun(false, (db, ctx) => openPreview(db, s.filesDir, ctx, f.id, 'rgb', 60, 20));
     if (!pv) return;

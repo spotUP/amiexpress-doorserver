@@ -44,7 +44,7 @@ describe('hub screen charset', () => {
       screen.input(Buffer.from([0xc3]));
       screen.input(Buffer.from([0xa4]));
       expect(screen.model.input).toBe('ä');
-      expect(screen.render(false).includes(Buffer.from('ä', 'utf8'))).toBe(true);
+      expect((screen.render(false) as Buffer).includes(Buffer.from('ä', 'utf8'))).toBe(true);
     } finally {
       screen.close();
     }
@@ -55,7 +55,7 @@ describe('hub screen charset', () => {
     try {
       screen.input(Buffer.from([0xe4]));
       expect(screen.model.input).toBe('ä');
-      const out = screen.render(false);
+      const out = screen.render(false) as Buffer; // no kitty caller: no G part
       expect(out.includes(Buffer.from([0xe4]))).toBe(true);
       expect(out.includes(Buffer.from('ä', 'utf8'))).toBe(false);
     } finally {

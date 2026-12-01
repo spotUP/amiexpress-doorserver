@@ -520,7 +520,7 @@ export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, ca
       if (l.text.startsWith('--- ')) b.ch(M_BASE);
       b.run(' ***');
       break;
-    case PICTURE: b.ch(32); break;
+    case PICTURE: if (l.text !== '') b.run(l.text); else b.ch(32); break; // text: the coloured cells a non-kitty caller gets
     case NOTE: b.fg(l.tone > 0 ? l.tone : pal.accent); b.run(l.text); break;
     case ACTIVITY_LINE: b.fg(pal.activity); b.run('['); b.run(l.time); b.run('] '); b.run(l.text); break;
     case EVENT:
