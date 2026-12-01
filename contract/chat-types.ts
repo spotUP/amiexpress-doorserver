@@ -524,6 +524,7 @@ export const CHAT_ENDPOINTS = [
   'POST /accounts/password-reset/request',
   'POST /accounts/password-reset/confirm',
   'POST /accounts/:id/password',
+  'POST /accounts/me/password',
   'POST /accounts/register-via-board',
   'POST /accounts/link-via-board',
   'DELETE /sessions/current',
