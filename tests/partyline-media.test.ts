@@ -71,11 +71,11 @@ describe('Partyline media commands', () => {
     });
     type(s, '/files list');
     expect(texts(s).some((t) => /^ {2}1\. notes\.txt \(1 KB, \w+\) by /.test(t))).toBe(true);
-    type(s, '/files get 1'); expect(last(s)).toBe('Downloading is not on Partyline yet; use the web chat.');
+    type(s, '/files get 1'); expect(last(s)).toBe('Usage: /files [list | delete <number>]');
     type(s, '/files delete 9'); expect(last(s)).toBe('No such file. /files lists them.');
     type(s, '/files delete 1'); expect(last(s)).toBe('Deleted notes.txt');
     type(s, '/files'); expect(last(s)).toBe('No files shared in this room yet. /upload shares a picture.');
-    type(s, '/files nope'); expect(last(s)).toBe('Usage: /files [list | delete <number> | get <number>]');
+    type(s, '/files nope'); expect(last(s)).toBe('Usage: /files [list | delete <number>]');
   });
 
   it('/voice joins the store call, mutes, deafens and leaves; the peer sees it', () => {

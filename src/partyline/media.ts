@@ -21,7 +21,7 @@ import type { HubScreen } from './ui/screen';
 /** The store drops a call member silent for VOICE_STALE_MS (90 s); beat well inside it. */
 const HEARTBEAT_MS = 30_000;
 const VOICE_USAGE = ['Usage: /voice join <channel>   join a voice channel', '       /voice leave            leave the call', '       /voice mute | unmute    microphone', '       /voice video on | off   camera'];
-const FILES_USAGE = 'Usage: /files [list | delete <number> | get <number>]';
+const FILES_USAGE = 'Usage: /files [list | delete <number>]';
 
 type Mic = { deviceId: string; label: string };
 const AUDIO_DATA = /^audio:data~?\0/;
@@ -111,10 +111,9 @@ export class HubMedia {
       return;
     }
     const f = this.listed[(Number.parseInt(arg, 10) || 0) - 1];
-    if (sub === 'delete' || sub === 'get') {
+    // LIVECHAT has no download (features/file-sharing.ts only lists and shares), so neither has Partyline.
+    if (sub === 'delete') {
       if (!f) { s.systemLine('No such file. /files lists them.'); return; }
-      // shortcut: the Partyline protocol has no download frame yet; add one (board relay) to fetch here.
-      if (sub === 'get') { s.systemLine('Downloading is not on Partyline yet; use the web chat.'); return; }
       if (s.tryRun(true, (db, ctx) => { deleteFile(db, s.filesDir, ctx, f.id); return true; })) {
         this.listed = this.listed.filter((x) => x !== f);
         s.systemLine(`Deleted ${f.name.slice(0, 50)}`);
