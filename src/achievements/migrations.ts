@@ -590,4 +590,23 @@ export const ACHIEVEMENTS_MIGRATIONS: Migration[] = [
       if (!cols.some((c) => c.name === 'chat_channel')) db.exec('ALTER TABLE boards ADD COLUMN chat_channel TEXT');
     },
   },
+  {
+    version: 30,
+    name: 'chat: a room name is unique per owner board, not hub-wide (sysop 2026-12-01)',
+    foreignKeysOff: true, // the rebuild drops chat_rooms; with keys on that would cascade into its child tables
+    up: (db) => {
+      // name_key carried a column UNIQUE whose autoindex cannot be dropped, so the table is rebuilt with every row kept (SQLite's 12-step ALTER).
+      const old = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'chat_rooms'").get() as { sql: string } | undefined;
+      if (!old) return;
+      const indexes = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'chat_rooms' AND sql IS NOT NULL").all() as { sql: string }[];
+      const sql = old.sql.replace(/(name_key\s+TEXT\s+NOT\s+NULL)\s+UNIQUE/i, '$1').replace(/^(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)"?chat_rooms"?/i, '$1chat_rooms_v30');
+      if (!/name_key\s+TEXT\s+NOT\s+NULL\s*,/i.test(sql) || !sql.includes('chat_rooms_v30')) throw new Error('migration 30: unexpected chat_rooms schema');
+      db.exec(sql);
+      db.exec('INSERT INTO chat_rooms_v30 SELECT * FROM chat_rooms');
+      db.exec('DROP TABLE chat_rooms');
+      db.exec('ALTER TABLE chat_rooms_v30 RENAME TO chat_rooms');
+      for (const i of indexes) db.exec(i.sql);
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_rooms_board_name ON chat_rooms (owner_board, name_key)');
+    },
+  },
 ];

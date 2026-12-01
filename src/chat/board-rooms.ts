@@ -4,7 +4,7 @@
  * board id while that is NULL. A rename moves the rows, so ids and history stay.
  */
 import type Database from 'better-sqlite3';
-import { CHAT_LIMITS } from '../../contract/chat-types';
+import { CHAT_HUB_BOARD, CHAT_LIMITS } from '../../contract/chat-types';
 import { SurfaceError } from '../achievements/errors';
 import { nowSec } from './config';
 import { emitEvent } from './events';
@@ -21,7 +21,7 @@ function channelOf(db: Database.Database, boardId: string): string {
 
 function ensureRoom(db: Database.Database, boardId: string, name: string, topic: string): string {
   const key = name.toLowerCase();
-  const row = db.prepare('SELECT id FROM chat_rooms WHERE name_key = ? AND deleted_at IS NULL').get(key) as { id: string } | undefined;
+  const row = db.prepare('SELECT id FROM chat_rooms WHERE owner_board = ? AND name_key = ? AND deleted_at IS NULL').get(boardId, key) as { id: string } | undefined;
   if (row) return row.id;
   const id = newId('room');
   const owner = `status@${boardId.toUpperCase()}`;
@@ -69,7 +69,7 @@ export function setChatChannel(db: Database.Database, boardId: string, value: un
     }
     // Another board's channel, another board's default (its id) or any other room: refused.
     const taken = db.prepare('SELECT 1 FROM boards WHERE id <> ? AND (lower(chat_channel) = ? OR (chat_channel IS NULL AND lower(id) = ?))').get(boardId, chan.toLowerCase(), chan.toLowerCase());
-    const inUse = db.prepare('SELECT 1 FROM chat_rooms WHERE deleted_at IS NULL AND (name_key = ? OR name_key = ?)').all(key, key + STATUS_SUFFIX);
+    const inUse = db.prepare('SELECT 1 FROM chat_rooms WHERE owner_board IN (?, ?) AND deleted_at IS NULL AND (name_key = ? OR name_key = ?)').all(boardId, CHAT_HUB_BOARD, key, key + STATUS_SUFFIX); // names are per board, the Hub's stay reserved (sysop 2026-12-01)
     const mine = db.prepare('SELECT name_key FROM chat_rooms WHERE owner_board = ? AND deleted_at IS NULL AND name_key IN (?, ?)').all(boardId, oldKey, oldKey + STATUS_SUFFIX) as { name_key: string }[];
     if (taken || inUse.length > 0) throw new SurfaceError('conflict', 409, `channel "${chan}" is already in use`);
     const rename = db.prepare('UPDATE chat_rooms SET name = ?, name_key = ? WHERE owner_board = ? AND name_key = ? AND deleted_at IS NULL');

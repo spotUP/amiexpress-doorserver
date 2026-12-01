@@ -17,6 +17,8 @@ export interface Migration {
   version: number;
   name: string;
   up: (db: Database.Database) => void;
+  /** A table rebuild: foreign keys go off around the transaction (SQLite cannot change them inside one); the rebuild must keep every id. */
+  foreignKeysOff?: boolean;
 }
 
 /** Does `table` already have a column called `column`? */
@@ -401,7 +403,9 @@ export function runMigrations(db: Database.Database, migrations: Migration[] = M
       m.up(db);
       db.prepare('INSERT INTO schema_migrations (version, name) VALUES (?, ?)').run(m.version, m.name);
     });
-    apply();
+    const fkWasOn = m.foreignKeysOff === true && db.pragma('foreign_keys', { simple: true }) === 1;
+    if (fkWasOn) db.pragma('foreign_keys = OFF');
+    try { apply(); } finally { if (fkWasOn) db.pragma('foreign_keys = ON'); }
     ran.push(`${m.version}:${m.name}`);
   }
   return ran;

@@ -153,6 +153,9 @@ export const CHAT_DEFAULT_ROOM_KEY = 'lobby';
 
 /** The board id the Discord bridge registers as; its users are `name@DISCORD`. */
 export const CHAT_DISCORD_BOARD = 'discord';
+
+/** The hub's own board id: owner of the shared rooms (lobby, Voice). Room names are unique per owner board (sysop 2026-12-01). */
+export const CHAT_HUB_BOARD = 'doorserver';
 /** Appended to the text of a Discord-origin message in the .txt rows (D7). */
 export const CHAT_DISCORD_MARKER = ' [Discord]';
 
@@ -365,18 +368,23 @@ export interface RoomRow {
   members: number;
   owner: string;
   kind: ChatRoomKind;
+  /** The owner board: a name is unique per board, so `board/name` names a room everywhere. */
+  board: string;
 }
 export interface CreateRoomRequest {
   name: string;
   topic?: string;
   visibility?: ChatVisibility;
   kind?: ChatRoomKind;
+  /** Create under this board (default the caller's own). Only that board's callers or a global admin; else 403. */
+  board?: string;
 }
 export interface CreateRoomReply {
   id: string;
   name: string;
   visibility: ChatVisibility;
   kind: ChatRoomKind;
+  board: string;
 }
 export interface JoinReply {
   id: string;

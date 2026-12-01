@@ -25,7 +25,7 @@ import { newId, resolveSession, splitUser } from '../chat/sessions';
 import type { ChatCtx } from '../chat/sessions';
 import {
   addIgnore, createRoom, deleteMessage, dmHistory, dmParticipants, dmThreads, editMessage, invite, joinRoom, leaveRoom, listEmoji, listIgnores,
-  clearRoom, deleteRoom, doorRoster, markRead, roomHeadSeq, entryHistory, listMemberships, getPrefs, listPins, listRooms, moderate, muteSecondsLeft, pin, setOp, setPrefs, postDm, postDmGroup, postMessage, postThread, profileOf, react, reactionRows, removeIgnore, roomHistory,
+  clearRoom, deleteRoom, doorRoster, markRead, roomHeadSeq, entryHistory, listMemberships, getPrefs, listPins, findRoom, listRooms, moderate, muteSecondsLeft, pin, setOp, setPrefs, postDm, postDmGroup, postMessage, postThread, profileOf, react, reactionRows, removeIgnore, roomHistory,
   search, setMode, setPresence, setRoomMotd, setTopic, setTyping, threadHistory, unreact, getDiscordMirror, setDiscordMirror,
 } from '../chat/store';
 import { SurfaceError } from '../achievements/errors';
@@ -122,7 +122,7 @@ export function livechatScreen(ach: AchievementsConfig, chat: ChatConfig, doorDi
     // made: a /create's topic, visibility and kind, used only when the room is new.
     const join = (name: string, made: Payload = {}): void => {
       const r = store(true, (db, ctx) => {
-        let row = listRooms(db, ctx).find((x) => x.name === name);
+        let row = findRoom(listRooms(db, ctx), ctx, name); // own board, then the Hub (sysop 2026-12-01)
         const id = row ? row.id : createRoom(db, ctx, name.startsWith('art:') ? { name, kind: 'art' } : { ...made, name }).id;
         const j = joinRoom(db, ctx, id);
         const history = entryHistory(db, ctx, id, j.lastRead); // before markRead: it needs the old marker
@@ -169,8 +169,8 @@ export function livechatScreen(ach: AchievementsConfig, chat: ChatConfig, doorDi
     const msgOf = (h: { id: string; user: string; text: string; at: number }): Payload => ({ id: h.id, messageId: h.id, username: short(h.user), userId: h.user, content: h.text, message: h.text, createdAt: when(h.at) });
     // The door names a channel by name or id (admin:*, /delete #name).
     const roomIdOf = (d: Payload): string => {
-      const n = str(d, 'channel', 'roomId', 'roomName').replace(/^#/, '').toLowerCase();
-      const hit = store(false, (db, ctx) => listRooms(db, ctx)).find((x) => x.id === n || x.name.toLowerCase() === n);
+      const n = str(d, 'channel', 'roomId', 'roomName');
+      const hit = store(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, n));
       if (!hit) reply('room:error', { message: `Channel ${n.slice(0, 40)} not found` });
       return hit?.id ?? '';
     };

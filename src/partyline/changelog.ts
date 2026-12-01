@@ -12,6 +12,7 @@ import { nowSec } from '../chat/config';
 import { emitEvent } from '../chat/events';
 import { newId } from '../chat/sessions';
 import { indexFts } from '../chat/store';
+import { CHAT_HUB_BOARD } from '../../contract/chat-types';
 
 export const UPDATES_ROOM = '#updates';
 export const UPDATES_USER = 'changelog@DOORSERVER';
@@ -19,11 +20,11 @@ const UPDATES_TOPIC = 'What each deploy changed in Partyline';
 
 function ensureUpdatesRoom(db: Database.Database): string {
   const key = UPDATES_ROOM.toLowerCase();
-  const row = db.prepare('SELECT id FROM chat_rooms WHERE name_key = ? AND deleted_at IS NULL').get(key) as { id: string } | undefined;
+  const row = db.prepare('SELECT id FROM chat_rooms WHERE owner_board = ? AND name_key = ? AND deleted_at IS NULL').get(CHAT_HUB_BOARD, key) as { id: string } | undefined;
   if (row) return row.id;
   const id = newId('room');
   db.prepare('INSERT INTO chat_rooms (id, name, name_key, owner_board, owner_user, topic, visibility, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, UPDATES_ROOM, key, 'doorserver', UPDATES_USER, UPDATES_TOPIC, 'public', 'text', nowSec()
+    id, UPDATES_ROOM, key, CHAT_HUB_BOARD, UPDATES_USER, UPDATES_TOPIC, 'public', 'text', nowSec()
   );
   emitEvent(db, { type: 'room_created', roomId: id, user: UPDATES_USER, text: UPDATES_ROOM });
   return id;

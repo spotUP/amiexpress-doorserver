@@ -8,7 +8,7 @@
  * to the caller's board, exactly as the LIVECHAT engine does.
  */
 import { deleteFile, listFiles } from '../chat/files';
-import { listRooms } from '../chat/store';
+import { findRoom, listRooms } from '../chat/store';
 import { joinVoice, leaveVoice, setVoiceState, voiceMembers } from '../chat/voice';
 import { filesAndDrawing } from './livechat-files';
 import { livechatDoorDir } from './livechat-host';
@@ -126,8 +126,7 @@ export class HubMedia {
 
   private roomOf(name: string): string {
     if (name === '') return this.s.roomId;
-    const want = name.replace(/^#/, '').toLowerCase();
-    return this.s.tryRun(false, (db, ctx) => listRooms(db, ctx).find((r) => r.id === name || r.name.toLowerCase() === want)?.id) ?? '';
+    return this.s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, name)?.id) ?? '';
   }
 
   private voiceTyped(sub: string, arg: string): void {

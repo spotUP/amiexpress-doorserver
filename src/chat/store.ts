@@ -5,7 +5,7 @@
  */
 import * as crypto from 'crypto';
 import type Database from 'better-sqlite3';
-import { BBS_EVENT_DATA_KEYS, BBS_EVENT_TYPES, CHAT_DEFAULT_ROOM_KEY, CHAT_DISCORD_BOARD, CHAT_LIMITS, CHAT_ROOM_KINDS } from '../../contract/chat-types';
+import { BBS_EVENT_DATA_KEYS, BBS_EVENT_TYPES, CHAT_DEFAULT_ROOM_KEY, CHAT_DISCORD_BOARD, CHAT_HUB_BOARD, CHAT_LIMITS, CHAT_ROOM_KINDS } from '../../contract/chat-types';
 import type {
   ChatRoomKind, ChatVisibility, CreateRoomReply, DmPostReply, EditMessageReply, EmojiRow, JoinReply, PinRow,
   PostMessageReply, ReactReply, RoomRow, SearchHit,
@@ -66,23 +66,47 @@ function countMembers(db: Database.Database, roomId: string): number {
 export function listRooms(db: Database.Database, ctx: ChatCtx): RoomRow[] {
   const rows = db
     .prepare(
-      `SELECT r.id, r.name, r.topic, r.visibility, r.owner_user, r.kind FROM chat_rooms r
+      `SELECT r.id, r.name, r.topic, r.visibility, r.owner_user, r.kind, r.owner_board FROM chat_rooms r
         WHERE r.deleted_at IS NULL AND (r.visibility = 'public' OR ? = 1
               OR r.owner_user = ? OR EXISTS (SELECT 1 FROM chat_members m WHERE m.room_id = r.id AND m.user = ?)
               OR EXISTS (SELECT 1 FROM chat_invites i WHERE i.room_id = r.id AND i.user = ?))
         ORDER BY r.name_key = ? DESC, r.name_key`
     )
-    .all(ctx.admin ? 1 : 0, ctx.user, ctx.user, ctx.user, CHAT_DEFAULT_ROOM_KEY) as { id: string; name: string; topic: string; visibility: ChatVisibility; owner_user: string; kind: ChatRoomKind }[];
-  return rows.map((r) => ({ id: r.id, name: r.name, topic: r.topic, visibility: r.visibility, members: countMembers(db, r.id), owner: r.owner_user, kind: r.kind }));
+    .all(ctx.admin ? 1 : 0, ctx.user, ctx.user, ctx.user, CHAT_DEFAULT_ROOM_KEY) as { id: string; name: string; topic: string; visibility: ChatVisibility; owner_user: string; kind: ChatRoomKind; owner_board: string }[];
+  return rows.map((r) => ({ id: r.id, name: r.name, topic: r.topic, visibility: r.visibility, members: countMembers(db, r.id), owner: r.owner_user, kind: r.kind, board: r.owner_board }));
+}
+
+/**
+ * The room a caller names (sysop 2026-12-01: names are unique per board): an id,
+ * an explicit `board/name`, else the caller's own board's room, then the hub's, then any board's.
+ */
+export function findRoom(rooms: RoomRow[], ctx: ChatCtx, arg: string): RoomRow | undefined {
+  const a = arg.replace(/^#/, '').toLowerCase();
+  const byId = rooms.find((r) => r.id === arg);
+  if (byId || a === '') return byId;
+  const slash = a.indexOf('/');
+  if (slash > 0) {
+    const hit = rooms.find((r) => r.board.toLowerCase() === a.slice(0, slash) && r.name.toLowerCase() === a.slice(slash + 1).replace(/^#/, ''));
+    if (hit) return hit;
+  }
+  const named = rooms.filter((r) => r.name.toLowerCase() === a);
+  const on = (b: string): RoomRow | undefined => named.find((r) => r.board.toLowerCase() === b.toLowerCase());
+  return (ctx.boardId ? on(ctx.boardId) : undefined) ?? on(CHAT_HUB_BOARD) ?? named[0];
+}
+
+/** A room id from an id or a name (findRoom); the id unchanged when nothing matches, so getRoom answers 404. */
+export function roomIdOf(db: Database.Database, ctx: ChatCtx, arg: string): string {
+  if (db.prepare('SELECT 1 FROM chat_rooms WHERE id = ?').get(arg)) return arg;
+  return findRoom(listRooms(db, ctx), ctx, arg)?.id ?? arg;
 }
 
 /** A fresh achievements.db has no rooms: create the shared default room (idempotent, keyed by name_key). */
 export function ensureDefaultRoom(db: Database.Database): string {
-  const row = db.prepare('SELECT id FROM chat_rooms WHERE name_key = ?').get(CHAT_DEFAULT_ROOM_KEY) as { id: string } | undefined;
+  const row = db.prepare('SELECT id FROM chat_rooms WHERE owner_board = ? AND name_key = ?').get(CHAT_HUB_BOARD, CHAT_DEFAULT_ROOM_KEY) as { id: string } | undefined;
   if (row) return row.id;
   const id = newId('room');
   db.prepare('INSERT INTO chat_rooms (id, name, name_key, owner_board, owner_user, topic, visibility, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, CHAT_DEFAULT_ROOM_KEY, CHAT_DEFAULT_ROOM_KEY, 'doorserver', 'system@DOORSERVER', 'Shared lobby for every board', 'public', 'text', nowSec()
+    id, CHAT_DEFAULT_ROOM_KEY, CHAT_DEFAULT_ROOM_KEY, CHAT_HUB_BOARD, 'system@DOORSERVER', 'Shared lobby for every board', 'public', 'text', nowSec()
   );
   emitEvent(db, { type: 'room_created', roomId: id, user: 'system@DOORSERVER', text: CHAT_DEFAULT_ROOM_KEY });
   return id;
@@ -90,12 +114,12 @@ export function ensureDefaultRoom(db: Database.Database): string {
 
 /** LIVECHAT always offered a "Voice" channel (sidebar-items-builder.ts VOICE CHANNELS): seed one so a fresh hub has a call to join. */
 export function ensureDefaultVoiceRoom(db: Database.Database): string {
-  const row = db.prepare("SELECT id FROM chat_rooms WHERE name_key = ? AND kind = 'voice' AND deleted_at IS NULL").get('voice') as { id: string } | undefined;
+  const row = db.prepare("SELECT id FROM chat_rooms WHERE owner_board = ? AND name_key = ? AND kind = 'voice' AND deleted_at IS NULL").get(CHAT_HUB_BOARD, 'voice') as { id: string } | undefined;
   if (row) return row.id;
-  if (db.prepare('SELECT 1 FROM chat_rooms WHERE name_key = ? AND deleted_at IS NULL').get('voice')) return ''; // a text room already owns the name
+  if (db.prepare('SELECT 1 FROM chat_rooms WHERE owner_board = ? AND name_key = ? AND deleted_at IS NULL').get(CHAT_HUB_BOARD, 'voice')) return ''; // a hub text room already owns the name
   const id = newId('room');
   db.prepare('INSERT INTO chat_rooms (id, name, name_key, owner_board, owner_user, topic, visibility, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, 'Voice', 'voice', 'doorserver', 'system@DOORSERVER', 'Voice call for every board', 'public', 'voice', nowSec()
+    id, 'Voice', 'voice', CHAT_HUB_BOARD, 'system@DOORSERVER', 'Voice call for every board', 'public', 'voice', nowSec()
   );
   emitEvent(db, { type: 'room_created', roomId: id, user: 'system@DOORSERVER', text: 'Voice' });
   return id;
@@ -116,18 +140,25 @@ export function createRoom(db: Database.Database, ctx: ChatCtx, b: Body): Create
   if (vis !== 'public' && vis !== 'private') throw new SurfaceError('bad_request', 400, 'visibility must be public or private');
   const kind = b.kind === undefined ? 'text' : b.kind;
   if (!(CHAT_ROOM_KINDS as readonly unknown[]).includes(kind)) throw new SurfaceError('bad_request', 400, `kind must be one of ${CHAT_ROOM_KINDS.join(', ')}`);
-  if (vis === 'private' && !ctx.sysop && !permsOf(db, ctx.boardId, ctx.user).createPrivate) {
+  if (vis === 'private' && !ctx.sysop && !ctx.admin && !permsOf(db, ctx.boardId, ctx.user).createPrivate) {
     throw new SurfaceError('forbidden', 403, 'you may not create private rooms');
   }
+  // sysop 2026-12-01: the web UI creates under the board picked in its rail; only that board's callers or a global admin.
+  const want = b.board === undefined ? ctx.boardId : str(b, 'board', 40).toLowerCase();
+  const own = want === ctx.boardId.toLowerCase();
+  if (!own && !ctx.admin) throw new SurfaceError('forbidden', 403, 'you may only create rooms on your own board');
+  const board = own ? ctx.boardId : want === CHAT_HUB_BOARD ? CHAT_HUB_BOARD
+    : (db.prepare('SELECT id FROM boards WHERE id = ? COLLATE NOCASE').get(want) as { id: string } | undefined)?.id;
+  if (board === undefined) throw new SurfaceError('not_found', 404, 'no such board');
   const key = name.toLowerCase();
-  const clash = db.prepare('SELECT name FROM chat_rooms WHERE name_key = ?').get(key) as { name: string } | undefined;
+  const clash = db.prepare('SELECT name FROM chat_rooms WHERE owner_board = ? AND name_key = ?').get(board, key) as { name: string } | undefined;
   if (clash) throw new SurfaceError('conflict', 409, `a room named "${clash.name}" exists`); // name the room: case-insensitive, so "voice" hits "Voice"
   const id = newId('room');
   db.prepare('INSERT INTO chat_rooms (id, name, name_key, owner_board, owner_user, topic, visibility, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, name, key, ctx.boardId, ctx.user, topic, vis, kind, nowSec()
+    id, name, key, board, ctx.user, topic, vis, kind, nowSec()
   );
   emitEvent(db, { type: 'room_created', roomId: id, user: ctx.user, text: name });
-  return { id, name, visibility: vis, kind: kind as ChatRoomKind };
+  return { id, name, visibility: vis, kind: kind as ChatRoomKind, board };
 }
 
 function canEnter(db: Database.Database, room: RoomRec, ctx: ChatCtx): boolean {
@@ -136,10 +167,11 @@ function canEnter(db: Database.Database, room: RoomRec, ctx: ChatCtx): boolean {
   return db.prepare('SELECT 1 FROM chat_invites WHERE room_id = ? AND user = ?').get(room.id, ctx.user) !== undefined;
 }
 
-export function joinRoom(db: Database.Database, ctx: ChatCtx, id: string): JoinReply {
+export function joinRoom(db: Database.Database, ctx: ChatCtx, idOrName: string): JoinReply {
   requireSession(ctx);
+  const id = roomIdOf(db, ctx, idOrName);
   const room = getRoom(db, id);
-  if (db.prepare('SELECT 1 FROM chat_bans WHERE room_id = ? AND user = ?').get(id, ctx.user)) throw new SurfaceError('banned', 403, 'you are banned from this room');
+  if (!ctx.admin && db.prepare('SELECT 1 FROM chat_bans WHERE room_id = ? AND user = ?').get(id, ctx.user)) throw new SurfaceError('banned', 403, 'you are banned from this room');
   if (!canEnter(db, room, ctx)) throw new SurfaceError('invite_required', 403, 'this room is private; ask for an invite');
   const first = !isMember(db, id, ctx.user);
   db.prepare('INSERT OR IGNORE INTO chat_members (room_id, sid, user, joined_at) VALUES (?, ?, ?, ?)').run(id, ctx.sid, ctx.user, nowSec());
@@ -948,7 +980,7 @@ export function renameRoom(db: Database.Database, ctx: ChatCtx, id: string, b: B
   requireMod(db, room, ctx, 'topic');
   const name = roomNameOf(b);
   const key = name.toLowerCase();
-  const clash = db.prepare('SELECT name FROM chat_rooms WHERE name_key = ? AND id <> ?').get(key, id) as { name: string } | undefined;
+  const clash = db.prepare('SELECT name FROM chat_rooms WHERE owner_board = ? AND name_key = ? AND id <> ?').get(room.owner_board, key, id) as { name: string } | undefined;
   if (clash) throw new SurfaceError('conflict', 409, `a room named "${clash.name}" exists`);
   db.prepare('UPDATE chat_rooms SET name = ?, name_key = ? WHERE id = ?').run(name, key, id);
   emitEvent(db, { type: 'room_renamed', roomId: id, user: ctx.user || 'admin', text: name });

@@ -8,7 +8,7 @@
  * table lists as aliases (users, channels, +1, -1, heart, fire): C_ALIAS and
  * C_DROP keep run_command's behaviour on both sides.
  */
-import { addIgnore, archiveRoom, clearPresence, clearRoom, markUnread, createRoom, discordInvite, getDiscordMirror, listOwnDiscordJoins, requestDiscordJoin, setDiscordMirror, deleteEmoji, deleteMessage, deleteRoom, editMessage, invite, listPins, pin, react, reactionRows, threadHistory, unreact, leaveRoom, listEmoji, listIgnores, listRooms, moderate, postDm, postDmGroup, profileOf, putEmoji, removeIgnore, setMode, setOp, setPresence, setRoomMotd, setTopic, whoRows } from '../chat/store';
+import { addIgnore, archiveRoom, clearPresence, clearRoom, markUnread, createRoom, discordInvite, getDiscordMirror, listOwnDiscordJoins, requestDiscordJoin, findRoom, setDiscordMirror, deleteEmoji, deleteMessage, deleteRoom, editMessage, invite, listPins, pin, react, reactionRows, threadHistory, unreact, leaveRoom, listEmoji, listIgnores, listRooms, moderate, postDm, postDmGroup, profileOf, putEmoji, removeIgnore, setMode, setOp, setPresence, setRoomMotd, setTopic, whoRows } from '../chat/store';
 import { newId } from '../chat/sessions';
 import { addNote, listNotes } from '../chat/notes';
 import { openPreview } from '../chat/files';
@@ -27,7 +27,7 @@ export const RAMP = ' .:-=+*#%@';
 /** livechat.c draw_typed and view_typed. The canvas is ./ui/canvas.ts (joining an art room opens it); /upload lives in ../media.ts. */
 function drawViewTyped(s: HubScreen, cmd: string, rest: string): void {
   if (cmd === 'draw') {
-    const kindOf = (id: string): string => s.tryRun(false, (db, ctx) => listRooms(db, ctx).find((r) => r.id === id || r.name.toLowerCase() === id.replace(/^#/, '').toLowerCase())?.kind ?? '') ?? '';
+    const kindOf = (id: string): string => s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, id)?.kind ?? '') ?? '';
     if (rest === '') { if (kindOf(s.roomId) === 'art') s.canvasOpen(); else s.systemLine('Usage: /draw <art channel>  (art channels are marked [A] in the sidebar)'); return; }
     if (kindOf(rest) !== 'art') { s.systemLine('That is not an Art channel.'); return; }
     joinTyped(s, rest);
@@ -134,8 +134,7 @@ const usage = (s: HubScreen, text: string): void => s.systemLine(`Error: Usage: 
 function joinTyped(s: HubScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
   if (a === '') { s.systemLine('Usage: /join room'); return; }
-  const rooms = s.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? [];
-  const hit = rooms.find((r) => r.name.toLowerCase() === a.toLowerCase() || r.id === a);
+  const hit = s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
   s.joinRoom(hit ? hit.id : a);
 }
 
@@ -349,8 +348,7 @@ function createTyped(s: HubScreen, rest: string, priv: boolean): void {
 function deleteChannelTyped(s: HubScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
   if (a === '') { usage(s, '/delete #channel'); return; }
-  const rooms = s.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? [];
-  const hit = rooms.find((r) => r.name.toLowerCase() === a.toLowerCase() || r.id === a);
+  const hit = s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
   if (!hit) { s.systemLine(`Channel ${a.slice(0, 40)} not found`); return; }
   if (s.tryRun(true, (db, ctx) => { deleteRoom(db, ctx, hit.id); return true; })) {
     if (hit.id === s.roomId) { s.roomId = ''; s.model.room = ''; s.model.paneLabel = ''; s.model.lines = []; s.model.linesChanged(); }
@@ -523,7 +521,7 @@ function settingsTyped(s: HubScreen): void { s.settingsOpen(); }
 /** The sidebar "Clear History" action, sysop only; the store checks the owner level. */
 function clearRoomTyped(s: HubScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
-  const hit = a === '' ? undefined : (s.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? []).find((r) => r.name.toLowerCase() === a.toLowerCase() || r.id === a);
+  const hit = a === '' ? undefined : s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
   const id = a === '' ? s.roomId : hit?.id;
   if (!id) { s.systemLine(a === '' ? 'Join a room first.' : `Channel ${a.slice(0, 40)} not found`); return; }
   if (s.tryRun(true, (db, ctx) => { clearRoom(db, ctx, id); return true; })) s.systemLine(`Clear history requested for ${(hit?.name ?? s.model.room).slice(0, 36)}`);
@@ -532,7 +530,7 @@ function clearRoomTyped(s: HubScreen, rest: string): void {
 /** The sidebar "Archive" action (LIVECHAT admin:archive-channel), sysop only; the store checks the owner level. */
 function archiveRoomTyped(s: HubScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
-  const hit = (s.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? []).find((r) => r.name.toLowerCase() === a.toLowerCase() || r.id === a);
+  const hit = s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
   if (!hit) { s.systemLine(a === '' ? 'Usage: /archive-room #channel' : `Channel ${a.slice(0, 40)} not found`); return; }
   if (s.tryRun(true, (db, ctx) => { archiveRoom(db, ctx, hit.id); return true; })) {
     if (hit.id === s.roomId) { s.roomId = ''; s.model.room = ''; s.model.paneLabel = ''; s.model.lines = []; s.model.linesChanged(); }
