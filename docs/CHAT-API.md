@@ -73,6 +73,14 @@ its own sysops). A handle is 1 to 32 characters with no whitespace, `|` or `@`.
 | DELETE | `/ignores/:user` | remove; always 200 |
 | GET | `/prefs/mutes` | the caller's web chat mutes `{mutedBoards, mutedRooms, hideMuted}`; empty lists and false when unset |
 | PUT | `/prefs/mutes` | `{mutedBoards: string[] (<=50), mutedRooms: string[] (<=150), hideMuted: boolean}`, items 1-40 chars; replaces the set; 400 on bad input |
+| GET | `/servers` | the boards (servers) the caller is in, ChatServer rows: the Hub, the caller's own boards (`home: true`) and joined boards |
+| GET | `/servers/discover` | public boards the caller is not in, ChatServer rows |
+| POST | `/servers/:board/join` | `{invite?}`; a public board, or an invite-only one with a valid code; ChatServer; 403 `invite_required`; idempotent |
+| POST | `/servers/:board/leave` | also leaves every room of that board; `{ok, leftRooms}`; 409 `conflict` for the Hub or an own board |
+| PUT | `/servers/:board/policy` | `{joinPolicy: 'public' \| 'invite'}`; board editors (as board-profiles); ChatServer |
+| POST | `/servers/:board/invites` | `{expiresInSeconds?, maxUses?}`; board editors; 201 ChatServerInvite |
+| GET | `/servers/:board/invites` | board editors; ChatServerInvite rows |
+| DELETE | `/servers/:board/invites/:code` | board editors; revoke; 200 |
 | POST | `/rooms/:id/invites` | `{user}`; private rooms |
 | DELETE | `/rooms/:id/invites/:user` | revoke; 204 |
 | GET | `/dm.txt` | DM rows |

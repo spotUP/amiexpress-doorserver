@@ -84,6 +84,8 @@ export const CHAT_EVENT_TYPES = [
   'board_joined',
   /** A board's chat profile (name, description, icon, banner) changed; ref = the owner board id. Seen by every session. */
   'board_profile',
+  /** The caller joined or left a server (board) in web chat; ref = the board id, text = `joined` or `left`. Seen only by that user's sessions. */
+  'server_membership',
   /** Board-local BBS activity (ref = the BBS event type); see BBS_EVENT_TYPES. */
   'bbs',
   /** A board's sysop switched the Discord mirror; ref = the board id upper-cased, text = '1' on / '0' off. Seen by every session. */
@@ -525,6 +527,60 @@ export interface EmojiRow {
   ascii: string;
 }
 
+/** A board's join policy for web chat servers: anyone may join, or only with an invite code. */
+export type ChatServerJoinPolicy = 'public' | 'invite';
+
+/** One board as a web chat server: GET /servers and GET /servers/discover rows, the reply of join and PUT policy. */
+export interface ChatServer {
+  board: string;
+  name: string;
+  description: string;
+  hasIcon: boolean;
+  hasBanner: boolean;
+  /** Profile revision, for icon/banner cache busting. */
+  rev: number;
+  /** The caller may edit the profile, the policy and the invites. */
+  canEdit: boolean;
+  joinPolicy: ChatServerJoinPolicy;
+  /** The Hub or one of the caller's own boards: always joined, cannot be left. */
+  home: boolean;
+}
+
+/** POST /servers/:board/join body; `invite` is needed only for an invite-only board. */
+export interface ChatServerJoinRequest {
+  invite?: string;
+}
+
+/** POST /servers/:board/leave reply: the rooms of that board the caller was taken out of. */
+export interface ChatServerLeaveReply {
+  ok: true;
+  leftRooms: string[];
+}
+
+/** PUT /servers/:board/policy body. */
+export interface ChatServerPolicyRequest {
+  joinPolicy: ChatServerJoinPolicy;
+}
+
+/** POST /servers/:board/invites body: both optional, unset = never expires / unlimited. */
+export interface ChatServerInviteRequest {
+  expiresInSeconds?: number;
+  maxUses?: number;
+}
+
+/** A server invite code: POST /servers/:board/invites reply and GET /servers/:board/invites rows. */
+export interface ChatServerInvite {
+  code: string;
+  board: string;
+  createdBy: string;
+  createdAt: number;
+  /** Unix seconds; null = never. */
+  expiresAt: number | null;
+  /** null = unlimited. */
+  maxUses: number | null;
+  uses: number;
+}
+
 /** Every endpoint under /chat/v1, as "METHOD /path". docs/CHAT-API.md lists exactly these. */
 export const CHAT_ENDPOINTS = [
   'GET /health',
@@ -629,6 +685,14 @@ export const CHAT_ENDPOINTS = [
   'DELETE /ignores/:user',
   'GET /prefs/mutes',
   'PUT /prefs/mutes',
+  'GET /servers',
+  'GET /servers/discover',
+  'POST /servers/:board/join',
+  'POST /servers/:board/leave',
+  'PUT /servers/:board/policy',
+  'POST /servers/:board/invites',
+  'GET /servers/:board/invites',
+  'DELETE /servers/:board/invites/:code',
   'POST /rooms/:id/files',
   'PUT /files/:id/chunk',
   'POST /files/:id/finish',

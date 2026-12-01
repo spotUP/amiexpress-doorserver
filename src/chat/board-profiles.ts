@@ -72,7 +72,7 @@ function rowOf(db: Database.Database, board: string): ProfileRow | undefined {
 }
 
 /** The canonical owner-board id (as chat_rooms stores it), or 404. */
-function boardId(db: Database.Database, raw: string): string {
+export function boardId(db: Database.Database, raw: string): string {
   const want = raw.trim().toLowerCase();
   if (want === CHAT_HUB_BOARD) return CHAT_HUB_BOARD;
   const row = db.prepare('SELECT id FROM boards WHERE id = ? COLLATE NOCASE').get(want) as { id: string } | undefined;
@@ -196,7 +196,7 @@ export function profileImage(db: Database.Database, raw: string, kind: ProfileIm
   return row.img;
 }
 
-type Run = <T>(req: Request, write: boolean, fn: (db: Database.Database, ctx: ChatCtx) => T) => T;
+export type Run = <T>(req: Request, write: boolean, fn: (db: Database.Database, ctx: ChatCtx) => T) => T;
 
 /** Routes under /chat/v1, mounted after the chat auth middleware. */
 export function boardProfilesRouter(run: Run): Router {

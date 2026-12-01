@@ -609,4 +609,32 @@ export const ACHIEVEMENTS_MIGRATIONS: Migration[] = [
       db.exec('CREATE UNIQUE INDEX IF NOT EXISTS chat_rooms_board_name ON chat_rooms (owner_board, name_key)');
     },
   },
+  {
+    version: 31,
+    name: 'chat servers: board_members, board_invites and boards.join_policy (sysop 2026-12-01: users only see boards they joined)',
+    up: (db) => {
+      // user is the chat user key: an account's bare handle (stable across sessions) or a legacy handle@BOARD.
+      db.exec(`CREATE TABLE IF NOT EXISTS board_members (
+        user TEXT NOT NULL,
+        board_id TEXT NOT NULL COLLATE NOCASE,
+        joined_at INTEGER NOT NULL,
+        PRIMARY KEY (user, board_id)
+      )`);
+      db.exec(`CREATE TABLE IF NOT EXISTS board_invites (
+        code TEXT PRIMARY KEY,
+        board_id TEXT NOT NULL COLLATE NOCASE,
+        created_by TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER,
+        max_uses INTEGER,
+        uses INTEGER NOT NULL DEFAULT 0
+      )`);
+      const cols = db.prepare('PRAGMA table_info(boards)').all() as { name: string }[];
+      if (!cols.some((c) => c.name === 'join_policy')) db.exec("ALTER TABLE boards ADD COLUMN join_policy TEXT NOT NULL DEFAULT 'public'");
+      // Nobody loses a board they already chat on: every room membership makes its board joined.
+      db.exec(`INSERT OR IGNORE INTO board_members (user, board_id, joined_at)
+        SELECT DISTINCT m.user, r.owner_board, CAST(strftime('%s','now') AS INTEGER)
+          FROM chat_memberships m JOIN chat_rooms r ON r.id = m.room_id WHERE r.owner_board <> 'doorserver'`);
+    },
+  },
 ];

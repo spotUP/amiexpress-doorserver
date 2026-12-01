@@ -22,6 +22,7 @@ import { permsOf } from './roles';
 import { removeRoomFiles } from './files';
 import { postStatus } from './board-rooms';
 import { newId, splitUser, validHandle } from './sessions';
+import { canSeeBoard, visibleBoards } from './servers';
 import type { ChatCtx } from './sessions';
 
 export type Body = Record<string, unknown>;
@@ -73,7 +74,8 @@ export function listRooms(db: Database.Database, ctx: ChatCtx): RoomRow[] {
         ORDER BY r.name_key = ? DESC, r.name_key`
     )
     .all(ctx.admin ? 1 : 0, ctx.user, ctx.user, ctx.user, CHAT_DEFAULT_ROOM_KEY) as { id: string; name: string; topic: string; visibility: ChatVisibility; owner_user: string; kind: ChatRoomKind; owner_board: string }[];
-  return rows.map((r) => ({ id: r.id, name: r.name, topic: r.topic, visibility: r.visibility, members: countMembers(db, r.id), owner: r.owner_user, kind: r.kind, board: r.owner_board }));
+  const visible = visibleBoards(db, ctx);
+  return rows.filter((r) => canSeeBoard(visible, r.owner_board)).map((r) => ({ id: r.id, name: r.name, topic: r.topic, visibility: r.visibility, members: countMembers(db, r.id), owner: r.owner_user, kind: r.kind, board: r.owner_board }));
 }
 
 /**
@@ -171,6 +173,7 @@ export function joinRoom(db: Database.Database, ctx: ChatCtx, idOrName: string):
   requireSession(ctx);
   const id = roomIdOf(db, ctx, idOrName);
   const room = getRoom(db, id);
+  if (!canSeeBoard(visibleBoards(db, ctx), room.owner_board)) throw new SurfaceError('not_member', 403, 'join this board first');
   if (!ctx.admin && db.prepare('SELECT 1 FROM chat_bans WHERE room_id = ? AND user = ?').get(id, ctx.user)) throw new SurfaceError('banned', 403, 'you are banned from this room');
   if (!canEnter(db, room, ctx)) throw new SurfaceError('invite_required', 403, 'this room is private; ask for an invite');
   const first = !isMember(db, id, ctx.user);
