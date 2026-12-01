@@ -70,6 +70,15 @@ describe('account form', () => {
     expect(done).toHaveBeenCalledWith(accountReply('spot2'));
   });
 
+  it('names the email, not the password, when the hub refuses the email (400)', () => {
+    const register = jest.fn().mockImplementationOnce(() => { throw Object.assign(new Error('that is not an email address this server can use'), { status: 400, code: 'bad_request' }); });
+    const { type, done, screen } = form({ register });
+    type('r\r\r\rnot-an-email\rhunter22\rhunter22\r');
+    expect(done).not.toHaveBeenCalled();
+    expect(screen()).toContain(FORM_TEXT.badEmail);
+    expect(screen()).not.toContain(FORM_TEXT.badPassword);
+  });
+
   it('links with a wrong then the right password, entered once each, never auto-linking', () => {
     const link = jest.fn()
       .mockImplementationOnce(() => { throw refusal(401, 'unauthorized'); })

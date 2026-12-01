@@ -36,6 +36,7 @@ export const FORM_TEXT = {
   emailTaken: 'That email is already used by another account.',
   badHandle: 'A handle is 1-32 characters with no spaces, | or @.',
   badPassword: 'A password is 8-128 characters.',
+  badEmail: 'That is not an email address Partyline can use.',
   mismatch: 'The passwords do not match. Type them again.',
   wrongPassword: 'Wrong handle or password. Try again, or Esc to go back.',
   failed: 'Partyline could not save the account. Try again in a moment.',
@@ -184,6 +185,7 @@ export class AccountForm implements PartylineScreen {
       if (this.mode === 'link' && status === 401) return this.retry('password', FORM_TEXT.wrongPassword);
       if (status === 409 && code === 'email_taken') return this.retry('email', FORM_TEXT.emailTaken, ['email', 'password', 'password2']);
       if (status === 409) return this.retry('handle', FORM_TEXT.handleTaken, ['handle', 'password', 'password2']);
+      if (status === 400 && this.mode === 'register' && /email/i.test((err as Error)?.message ?? '')) return this.retry('email', FORM_TEXT.badEmail, ['email', 'password', 'password2']);
       if (status === 400 && this.mode === 'register') return this.retry('password', FORM_TEXT.badPassword, ['password', 'password2']);
       console.error(`[ERROR] partyline account form ${bbsUser}: ${(err as Error)?.message ?? String(err)}`);
       return this.retry('password', FORM_TEXT.failed, ['password', 'password2']);

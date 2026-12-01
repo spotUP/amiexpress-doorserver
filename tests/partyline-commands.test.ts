@@ -8,7 +8,7 @@ import { withAchievementsDb } from '../src/achievements/db';
 import { loadChatConfig } from '../src/chat/config';
 import { createSession, _stopChatSweepersForTests } from '../src/chat/sessions';
 import { emitEvent } from '../src/chat/events';
-import { createRoom, joinRoom, listMemberships, listRooms, postMessage } from '../src/chat/store';
+import { createRoom, joinRoom, listIgnores, listMemberships, listRooms, postMessage } from '../src/chat/store';
 import { canonical } from '../src/partyline/commands';
 import { cellFg, cellBg, cellFlags, BG_DEFAULT } from '../src/partyline/ui/cells';
 import { chatScreen } from '../src/partyline/ui/screen';
@@ -90,6 +90,7 @@ describe('hub screen commands', () => {
   it('ignore and unignore', () => {
     type('/ignore'); expect(last()).toBe('You are not ignoring anyone.');
     type('/ignore carol'); expect(last()).toBe('Ignoring carol - their messages and DMs are hidden.');
+    expect(screen.run(false, (db, ctx) => listIgnores(db, ctx).map((r) => r.user))).toEqual(['carol@UPROUGH']);
     type('/ignore carol'); expect(last()).toBe('Already ignoring carol.');
     type('/unignore carol'); expect(last()).toBe('carol is no longer hidden.');
     type('/unignore carol'); expect(last()).toBe('You are not ignoring carol.');

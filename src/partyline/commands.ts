@@ -178,7 +178,7 @@ function statusTyped(s: HubScreen, rest: string): void {
 function ignoreSet(s: HubScreen, arg: string, on: boolean): void {
   const nick = nickOf(arg);
   // target_user: a bare handle means a user of this board.
-  const full = (user: string): string => (nick.includes('@') ? nick : `${nick}${user.slice(user.indexOf('@'))}`);
+  const full = (user: string): string => (nick.includes('@') ? nick : `${nick}${user.includes('@') ? user.slice(user.indexOf('@')) : ''}`);
   const have = (s.tryRun(false, (db, ctx) => listIgnores(db, ctx).some((r) => r.user.toLowerCase() === full(ctx.user).toLowerCase())) ?? false);
   if (on && have) { s.systemLine(`Already ignoring ${nick.slice(0, 30)}.`); return; }
   if (!on && !have) { s.systemLine(`You are not ignoring ${nick.slice(0, 30)}.`); return; }
