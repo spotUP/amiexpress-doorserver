@@ -338,3 +338,58 @@ describe('wrong passwords lock the account as LIVECHAT does (PL row 7, express.e
     expect((await login(PW)).status).toBe(200);
   });
 });
+
+describe('one Up Rough account (sysop 2026-12-01): register claims an achievements-only player by mailed code', () => {
+  function achievementsPlayer(email: string, handle: string): void {
+    const db = fx.openAchievements();
+    try {
+      db.prepare("INSERT INTO players (email_key, email, handle, created_at) VALUES (?, ?, ?, 0)").run(email.toLowerCase(), email, handle);
+    } finally {
+      db.close();
+    }
+  }
+  function mailedCode(): string {
+    const db = fx.openAchievements();
+    try {
+      const mail = db.prepare('SELECT body FROM mail_queue ORDER BY id DESC LIMIT 1').get() as { body: string };
+      return (/The code is:\n\n(\S+)\n/.exec(mail.body) as RegExpExecArray)[1];
+    } finally {
+      db.close();
+    }
+  }
+  const playerCount = (): number => {
+    const db = fx.openAchievements();
+    try {
+      return (db.prepare('SELECT COUNT(*) AS n FROM players').get() as { n: number }).n;
+    } finally {
+      db.close();
+    }
+  };
+
+  it('a password-less player gets the password through the mailed code, on the same row and handle', async () => {
+    achievementsPlayer('ach@example.com', 'Achiever');
+    const before = playerCount();
+    const first = await post('/accounts/register-via-board', { bbs_user: 'johan', handle: 'NewName', password: PW, email: 'ach@example.com' });
+    expect(first.status).toBe(409);
+    expect(first.body.error).toBe('claim_code_sent');
+    // The board token alone never claims: a wrong code is refused and nothing is linked.
+    expect((await post('/accounts/register-via-board', { bbs_user: 'johan', handle: 'NewName', password: PW, email: 'ach@example.com', code: 'WRONG' })).status).toBe(400);
+    const ok = await post('/accounts/register-via-board', { bbs_user: 'johan', handle: 'NewName', password: PW, email: 'ach@example.com', code: mailedCode() });
+    expect(ok.status).toBe(201);
+    expect(playerCount()).toBe(before);
+    expect((await anon('/accounts/login', { handle: 'Achiever', password: PW })).status).toBe(200);
+  });
+
+  it('a player that already has a password keeps the email_taken refusal and gets no code', async () => {
+    await anon('/accounts/register', { handle: 'Spot', password: PW, email: 'spot@example.com' });
+    const r = await anon('/accounts/register', { handle: 'Other', password: PW, email: 'spot@example.com', code: 'ANY' });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe('email_taken');
+    const db = fx.openAchievements();
+    try {
+      expect((db.prepare('SELECT COUNT(*) AS n FROM mail_queue').get() as { n: number }).n).toBe(0);
+    } finally {
+      db.close();
+    }
+  });
+});

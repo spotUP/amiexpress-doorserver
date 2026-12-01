@@ -82,8 +82,12 @@ export function createPartylineServer(cfg: PartylineConfig, ach: AchievementsCon
   // The same functions the HTTP routes run (router.ts), so the form and the API cannot drift.
   const accounts: AccountGateway | undefined = opts.accounts === true ? {
     open: (db, boardId, req) => boardSession(db, chat, boardId, req),
-    register: (db, boardId, req) => sessionViaBoard(db, chat, boardId, req, registerAccount(db, req)),
-    // The password check stays outside the transaction: a refusal keeps its counted failure.
+    // Register and the password check stay outside the transaction: a claim keeps its mailed code,
+    // a refusal keeps its counted failure.
+    register: (db, boardId, req) => {
+      const account = registerAccount(db, req);
+      return db.transaction(() => sessionViaBoard(db, chat, boardId, req, account))();
+    },
     link: (db, boardId, req) => {
       const account = loginAccount(db, req.handle, req.password);
       return db.transaction(() => sessionViaBoard(db, chat, boardId, req, account))();

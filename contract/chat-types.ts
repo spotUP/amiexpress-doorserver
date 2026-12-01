@@ -142,6 +142,7 @@ export const CHAT_ERROR_CODES = [
   'handle_taken',
   /** Global accounts: the email is held by another account (409). */
   'email_taken',
+  'claim_code_sent',
   /** Global accounts: the password-reset code is wrong, spent or expired (400). */
   'bad_code',
 ] as const;
@@ -307,6 +308,8 @@ export interface AccountRegisterRequest {
   email?: string;
   realname?: string;
   location?: string;
+  /** The mailed code that claims an achievements-only player with this email (after 409 `claim_code_sent`). */
+  code?: string;
 }
 /** `token` goes in `Authorization: Account <token>`. It dies when the password changes. */
 export interface AccountAuthReply {

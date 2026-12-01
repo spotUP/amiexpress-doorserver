@@ -16,10 +16,11 @@ import { validHandle } from '../chat/sessions';
 import type { PartylineScreen, ScreenInfo } from './session';
 
 /**
- * The account endpoints as the PLP session calls them in process, on its own store handle inside a
- * transaction (as createSession).
+ * The account endpoints as the PLP session calls them in process, on its own store handle; each opens
+ * its own transaction after the counted checks (server.ts).
  * Refusals throw an error carrying `status` and `code` (SurfaceError): 409 `handle_taken` /
- * `email_taken`, 401 `unauthorized`, 400 on a bad field.
+ * `email_taken` / `claim_code_sent` (the email is an achievements-only player: a code was mailed),
+ * 400 `bad_code`, 401 `unauthorized`, 400 on a bad field.
  */
 export interface AccountGateway {
   open(db: Database.Database, boardId: string, req: SessionRequest): BoardSessionReply;
@@ -35,6 +36,8 @@ export const FORM_TEXT = {
   choose: '[R] Register a new account   [L] Link an account you already have   [Q] Quit',
   handleTaken: 'That handle is taken. Pick another handle.',
   emailTaken: 'That email is already used by another account.',
+  claimCodeSent: 'That email already has an Up Rough account with no password. We mailed it a code: type it to set this password. The account keeps its handle.',
+  badCode: 'That code is wrong or has expired. Esc and register again for a new one.',
   badHandle: 'A handle is 1-32 characters with no spaces, | or @.',
   badPassword: 'A password is 8-128 characters.',
   badEmail: 'That is not an email address Partyline can use.',
@@ -43,7 +46,7 @@ export const FORM_TEXT = {
   failed: 'Partyline could not save the account. Try again in a moment.',
 } as const;
 
-type FieldKey = 'handle' | 'realname' | 'location' | 'email' | 'password' | 'password2';
+type FieldKey = 'handle' | 'realname' | 'location' | 'email' | 'password' | 'password2' | 'code';
 interface Field { key: FieldKey; label: string; masked: boolean; optional: boolean }
 
 const REGISTER: Field[] = [
@@ -54,6 +57,8 @@ const REGISTER: Field[] = [
   { key: 'password', label: 'Password', masked: true, optional: false },
   { key: 'password2', label: 'Password again', masked: true, optional: false },
 ];
+/** Register after 409 claim_code_sent: the mailed code is the last field. */
+const CLAIM: Field[] = [...REGISTER, { key: 'code', label: 'Code from the mail', masked: false, optional: false }];
 const LINK: Field[] = [
   { key: 'handle', label: 'Partyline handle', masked: false, optional: false },
   { key: 'password', label: 'Its Partyline password', masked: true, optional: false },
@@ -76,7 +81,7 @@ export interface AccountFormInfo {
 }
 
 export class AccountForm implements PartylineScreen {
-  private mode: 'choose' | 'register' | 'link' = 'choose';
+  private mode: 'choose' | 'register' | 'claim' | 'link' = 'choose';
   private at = 0;
   private values: Record<FieldKey, string>;
   private message = '';
@@ -86,11 +91,11 @@ export class AccountForm implements PartylineScreen {
   }
 
   private fromPrefill(p: AccountPrefill): Record<FieldKey, string> {
-    return { handle: p.handle ?? '', realname: p.realname ?? '', location: p.location ?? '', email: p.email ?? '', password: '', password2: '' };
+    return { handle: p.handle ?? '', realname: p.realname ?? '', location: p.location ?? '', email: p.email ?? '', password: '', password2: '', code: '' };
   }
 
   private get fields(): Field[] {
-    return this.mode === 'link' ? LINK : REGISTER;
+    return this.mode === 'link' ? LINK : this.mode === 'claim' ? CLAIM : REGISTER;
   }
 
   resize(): void { /* full repaint each time */ }
@@ -139,6 +144,7 @@ export class AccountForm implements PartylineScreen {
     this.mode = 'choose';
     this.values.password = '';
     this.values.password2 = '';
+    this.values.code = '';
     this.message = '';
   }
 
@@ -158,7 +164,7 @@ export class AccountForm implements PartylineScreen {
     const f = this.fields[this.at];
     const v = this.values[f.key].trim();
     if (f.key === 'handle' && !validHandle(v)) return this.retry('handle', FORM_TEXT.badHandle);
-    if (f.key === 'password' && this.mode === 'register' && (this.values.password.length < 8 || this.values.password.length > 128)) {
+    if (f.key === 'password' && this.mode !== 'link' && (this.values.password.length < 8 || this.values.password.length > 128)) {
       return this.retry('password', FORM_TEXT.badPassword);
     }
     if (f.key === 'password2' && this.values.password2 !== this.values.password) {
@@ -179,15 +185,21 @@ export class AccountForm implements PartylineScreen {
       if (this.mode === 'link') reply = this.info.link(common);
       else {
         const opt = (k: 'email' | 'realname' | 'location'): string | undefined => this.values[k].trim() || undefined;
-        reply = this.info.register({ ...common, email: opt('email'), realname: opt('realname'), location: opt('location') });
+        const code = this.mode === 'claim' ? this.values.code.trim() : undefined;
+        reply = this.info.register({ ...common, email: opt('email'), realname: opt('realname'), location: opt('location'), code });
       }
     } catch (err) {
       const { status, code } = err as { status?: number; code?: string };
       if (this.mode === 'link' && status === 401) return this.retry('password', FORM_TEXT.wrongPassword);
+      if (status === 409 && code === 'claim_code_sent') {
+        this.mode = 'claim';
+        return this.retry('code', FORM_TEXT.claimCodeSent);
+      }
+      if (status === 400 && code === 'bad_code') return this.retry('code', FORM_TEXT.badCode);
       if (status === 409 && code === 'email_taken') return this.retry('email', FORM_TEXT.emailTaken, ['email', 'password', 'password2']);
       if (status === 409) return this.retry('handle', FORM_TEXT.handleTaken, ['handle', 'password', 'password2']);
-      if (status === 400 && this.mode === 'register' && /email/i.test((err as Error)?.message ?? '')) return this.retry('email', FORM_TEXT.badEmail, ['email', 'password', 'password2']);
-      if (status === 400 && this.mode === 'register') return this.retry('password', FORM_TEXT.badPassword, ['password', 'password2']);
+      if (status === 400 && this.mode !== 'link' && /email/i.test((err as Error)?.message ?? '')) return this.retry('email', FORM_TEXT.badEmail, ['email', 'password', 'password2']);
+      if (status === 400 && this.mode !== 'link') return this.retry('password', FORM_TEXT.badPassword, ['password', 'password2']);
       console.error(`[ERROR] partyline account form ${bbsUser}: ${(err as Error)?.message ?? String(err)}`);
       return this.retry('password', FORM_TEXT.failed, ['password', 'password2']);
     }
@@ -203,7 +215,7 @@ export class AccountForm implements PartylineScreen {
       if (h) lines.push(this.info.reply.handle_free ? ` The handle ${h} is free.` : ` The handle ${h} is taken: link it if it is yours, or register another.`, '');
       lines.push(` ${FORM_TEXT.choose}`);
     } else {
-      lines.push(this.mode === 'register' ? ' Register a new Up Rough account (Esc goes back)' : ' Link an existing Up Rough account (Esc goes back)', '');
+      lines.push(this.mode !== 'link' ? ' Register a new Up Rough account (Esc goes back)' : ' Link an existing Up Rough account (Esc goes back)', '');
       this.fields.forEach((f, i) => {
         if (i > this.at) return;
         const v = this.values[f.key];

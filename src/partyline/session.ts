@@ -292,8 +292,8 @@ export class PartylineSession {
     if (needs) {
       this.screen = new AccountForm({
         bbsUser: hello.handle, reply: needs, hello,
-        register: (req) => withAchievementsDb(this.deps.ach, (db) => db.transaction(() => this.deps.accounts!.register(db, boardId, req))()),
-        // No transaction here: link counts a wrong password and opens its own (server.ts).
+        // No transaction here: register and link count wrong codes/passwords and open their own (server.ts).
+        register: (req) => withAchievementsDb(this.deps.ach, (db) => this.deps.accounts!.register(db, boardId, req)),
         link: (req) => withAchievementsDb(this.deps.ach, (db) => this.deps.accounts!.link(db, boardId, req)),
         markDirty: () => this.markDirty(), quit: () => this.quitAfterOutput(),
         done: (r) => { this.deps.log(`[INFO] partyline ${this.id} account ${r.user} linked`); this.enterChat(r.sid, r.user, boardId, hello); },

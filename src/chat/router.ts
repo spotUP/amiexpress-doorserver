@@ -75,10 +75,11 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   // ---- accounts: the calls a person makes with no key ----
   router.post('/accounts/register', (req: Request, res: Response) => {
     charge([{ key: `acct:reg:${req.ip}`, limit: { max: 10, windowSeconds: 3600 } }]);
-    const out = withAchievementsDb(ach, (db) => db.transaction(() => {
+    // No transaction: an account claim's mailed code and a wrong code's counted attempt must stay.
+    const out = withAchievementsDb(ach, (db) => {
       const a = accounts.registerAccount(db, body(req));
       return { account: accounts.toAccount(chat, a), token: accounts.issueToken(db, a.id) };
-    })());
+    });
     res.status(201).json(out);
   });
   router.post('/accounts/login', (req: Request, res: Response) => {
@@ -209,17 +210,18 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     res.status('needs_account' in out ? 200 : 201).json(out);
   });
   // ---- accounts through a board: the user types the password, the board only carries it ----
-  // `login` runs before the transaction: a refused password keeps its counted failure (loginAccount).
-  const viaBoard = (req: Request, res: Response, account: (db: Database.Database) => accounts.AccountRow, login = false): void => {
+  // `outside` runs before the transaction: a refused password keeps its counted failure (loginAccount),
+  // an account claim keeps its mailed code and counted code attempt (registerAccount).
+  const viaBoard = (req: Request, res: Response, account: (db: Database.Database) => accounts.AccountRow, outside = false): void => {
     const boardId = boardOf(req);
     if (!accounts.validBbsUser(body(req).bbs_user)) throw new SurfaceError('bad_request', 400, 'bbs_user is required');
     const out = withAchievementsDb(ach, (db) => {
-      const checked = login ? account(db) : null;
+      const checked = outside ? account(db) : null;
       return db.transaction(() => sessionViaBoard(db, chat, boardId, body(req), checked ?? account(db)))();
     });
     res.status(201).json(out);
   };
-  router.post('/accounts/register-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.registerAccount(db, body(req))));
+  router.post('/accounts/register-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.registerAccount(db, body(req)), true));
   // Invariant 3: the link is made with the account's own password, whatever the board says.
   router.post('/accounts/link-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.loginAccount(db, body(req).handle, body(req).password), true));
   router.delete('/sessions/current', (req: Request, res: Response) => {

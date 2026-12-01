@@ -90,10 +90,18 @@ export function cleanPrefill(v: unknown): AccountPrefill {
   return out;
 }
 
-/** Create an account. D2: the first to register a handle keeps it (409 handle_taken). */
+export const CLAIM_CODE_SENT = 'that email has an Up Rough account with no password yet; we mailed it a code, type the code to set this password';
+
+/**
+ * Create an account. D2: the first to register a handle keeps it (409 handle_taken).
+ * An email of an achievements-only player (pw_hash '') claims that row instead (sysop 2026-12-01):
+ * without `code` it mails one (409 claim_code_sent), with the mailed code it sets the password on
+ * the existing row and keeps its handle. Only the code claims; a board token never does.
+ * Callers run this outside a transaction so the mailed code and a wrong code's attempt stay.
+ */
 export function registerAccount(
   db: Database.Database,
-  body: { handle?: unknown; password?: unknown; email?: unknown; realname?: unknown; location?: unknown },
+  body: { handle?: unknown; password?: unknown; email?: unknown; realname?: unknown; location?: unknown; code?: unknown },
   opts: { bot?: boolean } = {}
 ): AccountRow {
   if (!validHandle(body.handle)) {
@@ -102,6 +110,17 @@ export function registerAccount(
   const pwHash = opts.bot ? '' : hashPassword(requirePassword(body.password));
   const email = text(body.email, 254);
   if (email && !isEmail(email)) throw new SurfaceError('bad_request', 400, 'that is not an email address this server can use');
+  const claim = email && !opts.bot
+    ? (db.prepare('SELECT id, pw_hash FROM players WHERE email_key = ? AND bot = 0').get(emailKey(email)) as { id: number; pw_hash: string } | undefined)
+    : undefined;
+  if (claim && !claim.pw_hash) {
+    if (typeof body.code !== 'string' || body.code.trim() === '') {
+      requestPasswordReset(db, email, true);
+      throw new SurfaceError('claim_code_sent', 409, CLAIM_CODE_SENT);
+    }
+    confirmPasswordReset(db, email, body.code, body.password);
+    return accountById(db, claim.id) as AccountRow;
+  }
   if (accountByHandle(db, body.handle)) throw new SurfaceError('handle_taken', 409, 'that handle is taken; pick another');
   // shortcut: players.email_key is NOT NULL UNIQUE (the achievements identity), so an account
   // without email gets a random placeholder key; rebuild the table if email-less accounts ever need a real NULL.
@@ -190,7 +209,7 @@ export function changePassword(db: Database.Database, account: AccountRow, oldPa
 }
 
 /** Mail a reset code when the address has an account; the caller answers 204 either way. */
-export function requestPasswordReset(db: Database.Database, email: unknown): void {
+export function requestPasswordReset(db: Database.Database, email: unknown, claim = false): void {
   if (typeof email !== 'string' || !isEmail(email)) return;
   const row = db.prepare('SELECT id, email FROM players WHERE email_key = ? AND bot = 0').get(emailKey(email)) as { id: number; email: string } | undefined;
   if (!row) return;
@@ -203,9 +222,11 @@ export function requestPasswordReset(db: Database.Database, email: unknown): voi
   queueMail(
     db,
     row.email,
-    'Your Partyline password reset code',
+    claim ? 'Your Up Rough account code' : 'Your Partyline password reset code',
     [
-      'Someone asked to reset the password of the Up Rough account with this',
+      claim
+        ? 'Someone asked to set a password on the Up Rough account with this'
+        : 'Someone asked to reset the password of the Up Rough account with this',
       'address. The code is:',
       '',
       code,
