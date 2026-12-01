@@ -20,6 +20,7 @@ import { BOT_PREFIX, displayLabels } from '../../chat/render';
 import { userHistory } from '../../chat/notes';
 import { botUsers, loginSession, getScreenPlace, newId, resolveSession, setScreenPlace } from '../../chat/sessions';
 import type { ChatCtx } from '../../chat/sessions';
+import { isStatusRoom } from '../../chat/board-rooms';
 import { applyCanvasOps, dmHistory, dmThreads, postDm, postDmGroup, editMessage, getCanvas, getPrefs, joinRoom, listMemberships, markRead, roomHeadSeq, listIgnores, listPins, requireNotMuted, listRooms, entryHistory, memberUsers, postMessage, profileOf, reactionRows, roomMembers, search, setPrefs, setPresence, setTyping, threadHistory } from '../../chat/store';
 import type { PartylineScreen, RenderPart, ScreenFactory, ScreenInfo } from '../session';
 import fs from 'fs';
@@ -370,7 +371,7 @@ export class HubScreen implements PartylineScreen {
     const word = C_ALIAS[typed.toLowerCase()] ?? typed, pk = slashPickKind(word), m = this.model;
     if (!pk) return false;
     // LIVECHAT visibleChannels(state.channels): /join offers every room the caller may join, not only the sidebar's.
-    const rooms = word.toLowerCase() === 'join' ? (this.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? []).filter((r) => r.id !== this.roomId).map((r) => r.name)
+    const rooms = word.toLowerCase() === 'join' ? (this.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? []).filter((r) => r.id !== this.roomId && !isStatusRoom(r.name)).map((r) => r.name)
       : m.side.filter((s) => s.kind === SIDE_ROOM).map((s) => s.label.replace(/^#/, ''));
     const items = pk.kind === 'user' ? this.userNames() : rooms;
     if (items.length === 0) return false;

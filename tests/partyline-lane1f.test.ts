@@ -106,7 +106,7 @@ describe('hub screen lane 1f: Create Channel form, pick lists, stored theme', ()
     const id = r.id ?? r.room?.id ?? '';
     screen.tryRun(true, (db, ctx) => leaveRoom(db, ctx, id));
     key('/j'); esc(); key('\r'); // Esc closes the "/" menu, which would complete /j to /join
-    expect(screen.model.popup?.items).toEqual(['far']);
+    expect(screen.model.popup?.items).toEqual(['#uprough', 'far']);
     expect(screen.model.popup?.title).toBe(' Channel ');
     esc();
     screen.model.side.push(newSide(SIDE_USER, false, 'carol'));
@@ -119,14 +119,14 @@ describe('hub screen lane 1f: Create Channel form, pick lists, stored theme', ()
     const r = screen.tryRun(true, (db, ctx) => createRoom(db, ctx, { name: 'far' })) as unknown as { id?: string; room?: { id: string } };
     screen.tryRun(true, (db, ctx) => leaveRoom(db, ctx, r.id ?? r.room?.id ?? ''));
     key('/j\r'); // C_ALIAS j: LIVECHAT's registry lists it, so Enter runs /join (its pick list), no fill to "/join "
-    expect(screen.model.popup?.items).toEqual(['far']);
+    expect(screen.model.popup?.items).toEqual(['#uprough', 'far']);
     esc();
     expect(screen.model.input).toBe('');
     key('/j'); key('\x1b'); key('\r'); // a lone Esc chunk, then Enter: the typed alias still runs
-    expect(screen.model.popup?.items).toEqual(['far']);
+    expect(screen.model.popup?.items).toEqual(['#uprough', 'far']);
     esc();
     key('/j'); key('\x1b\r'); // Esc and Enter in one telnet chunk
-    expect(screen.model.popup?.items).toEqual(['far']);
+    expect(screen.model.popup?.items).toEqual(['#uprough', 'far']);
     esc();
     key('/away status\r'); // "away status" is in the /away description, so the menu is open: the typed line runs as typed
     expect(screen.model.lines.some((l) => l.text.includes('You are now away: status'))).toBe(true);
@@ -157,8 +157,8 @@ describe('hub screen lane 1f: Create Channel form, pick lists, stored theme', ()
     key('/join #lobby\r');
     expect(screen.model.room).toBe('lobby');
     key('/join\r');
-    expect(screen.model.popup?.items).toEqual(['other']);
-    key('\r');
+    expect(screen.model.popup?.items).toEqual(['#uprough', 'other']); // the board room stays, its /status feed does not
+    key('\x1b[B'); key('\r');
     expect(screen.model.popup).toBeNull();
     expect(screen.model.room).toBe('other');
   });

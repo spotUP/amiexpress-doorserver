@@ -12,6 +12,8 @@ import { newId } from './sessions';
 import { indexFts } from './store';
 
 const STATUS_SUFFIX = '/status';
+/** A board's status feed: nobody chats in it, so pick lists leave it out (sysop 2026-12-02). */
+export const isStatusRoom = (name: string): boolean => name.endsWith(STATUS_SUFFIX);
 const CHANNEL_MAX = CHAT_LIMITS.roomNameMax - 1 - STATUS_SUFFIX.length; // '#' + chan + '/status' must fit a room name
 
 function channelOf(db: Database.Database, boardId: string): string {
