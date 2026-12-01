@@ -594,7 +594,7 @@ export class HubScreen implements PartylineScreen {
    * the users of this room inline under it. Only marks dirty when something changed,
    * so an unrelated event does not repaint anyone.
    */
-  private fillSidebar(): void {
+  fillSidebar(): void {
     const m = this.model;
     const data = this.tryRun(false, (db, ctx) => ({
       rooms: listMemberships(db, ctx),
@@ -635,6 +635,13 @@ export class HubScreen implements PartylineScreen {
         it.id = r.id;
         it.voice = true;
         side.push(it);
+        // LIVECHAT voice-roster.ts: the call's members under its channel, marked while they speak.
+        if (this.av.call === r.id) for (const p of this.av.view().participants()) {
+          const u = newSide(SIDE_USER, false, p.username.split('@')[0]!.slice(0, 30));
+          u.id = String(p.userId);
+          u.note = p.isSpeaking ? 'speaking' : '';
+          side.push(u);
+        }
       }
     }
     if (data.dms.length > 0) {
@@ -1746,6 +1753,7 @@ export class HubScreen implements PartylineScreen {
     if (this.model.typing.length > 0) this.model.typingTime = stamp(Math.floor(Date.now() / 1000));
     const onCanvas = this.canvas.on && this.over.modal === MODAL_NONE; // lc_draw: the canvas instead of the chat while drawing
     const { cr, cc } = onCanvas ? this.canvas.render(this.cells, this.drawState) : draw(this.cells, this.model, this.drawState, this.over);
+    if (!onCanvas) this.av.paint(this.cells, this.drawState); // LIVECHAT video-grid.ts, over the chat body
     // A full frame (first paint, resize, redraw) re-arms SGR mouse reports; input() parses them. ?1002h adds drag motion (the input selection).
     // ?1003h (any motion) only while a menu is open, for LIVECHAT hover; off again re-arms ?1002h, the same mode slot.
     const motion = !!this.info.hello.mouse && (this.model.menu >= 0 || this.model.popup !== null);

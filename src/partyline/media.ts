@@ -11,7 +11,11 @@ import { deleteFile, listFiles } from '../chat/files';
 import { listRooms } from '../chat/store';
 import { joinVoice, leaveVoice, setVoiceState, voiceMembers } from '../chat/voice';
 import { filesAndDrawing } from './livechat-files';
+import { livechatDoorDir } from './livechat-host';
 import { joinVoiceHub, type VoiceSession } from './livechat-voice';
+import { loadLivechat, VoiceVideo } from './voice-video';
+import type { Cells } from './ui/cells';
+import type { DrawState } from './ui/draw';
 import type { HubScreen } from './ui/screen';
 
 /** The store drops a call member silent for VOICE_STALE_MS (90 s); beat well inside it. */
@@ -34,6 +38,7 @@ export class HubMedia {
   private mic = '';
   private listed: { id: string; name: string }[] = [];
   private made: ReturnType<typeof filesAndDrawing> | null = null;
+  private tv: VoiceVideo | null = null;
 
   /** HubScreen makes this in a field initializer, before its own fields exist: touch `s` only later. */
   constructor(private readonly s: HubScreen) {}
@@ -145,6 +150,8 @@ export class HubMedia {
         if (!r) return;
         this.call = id;
         this.video = false;
+        this.view().seed(id, r.members.map((m) => ({ userId: m.user, username: m.user })));
+        this.s.fillSidebar();
         this.audio().onDoorEmit('voice:join-channel', { channelId: id });
         this.audio().onDoorEmit('voice:mute', { isMuted: this.muted });
         if (s.info.media) this.audio().onDoorEmit('audio:start-streaming', {});
@@ -211,7 +218,9 @@ export class HubMedia {
         if (ev === 'audio:devices' && Array.isArray(d.devices)) {
           this.mics = (d.devices as Mic[]).filter((m) => m && typeof m.deviceId === 'string').map((m) => ({ deviceId: m.deviceId, label: String(m.label || m.deviceId) }));
           if (!this.mic && this.mics[0]) this.mic = this.mics[0].deviceId;
+          return;
         }
+        if (this.view().event(ev, d)) { if (ev === 'audio-speaking-status' || ev.startsWith('voice:')) s.fillSidebar(); s.info.markDirty(); }
       },
       // Deafened: the peers' audio is dropped here, the rest still reaches the board.
       media: (p) => { if (!(this.deaf && AUDIO_DATA.test(p.toString('latin1', 0, 12)))) s.info.media?.(p); },
@@ -227,5 +236,16 @@ export class HubMedia {
       this.hub.onDoorEmit('audio:stop-streaming', {});
     }
     this.call = '';
+    this.tv?.seed(null);
+  }
+
+  /** LIVECHAT's call view: the roster with speaking marks and the video tiles. */
+  view(): VoiceVideo {
+    return this.tv ??= new VoiceVideo(loadLivechat(livechatDoorDir()), { userId: this.s.info.user, username: this.s.model.handle });
+  }
+
+  /** The video grid over the top of the chat body, after draw() so its menus are known. */
+  paint(c: Cells, d: DrawState): void {
+    if (this.call && this.tv) this.tv.paint(c, d.chatBody, d.chatLeft, d.chatWidth, d.chatRows, d.covers);
   }
 }
