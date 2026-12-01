@@ -41,7 +41,7 @@ describe('hub screen: inline pictures under the shared-picture announcement', ()
   });
   afterEach(() => { screen?.close(); _stopChatSweepersForTests(); fx.cleanup(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-  const share = (kitty: boolean): ReturnType<HubScreen['render']> => {
+  const share = (kitty: boolean, text = 'cat.png|33|image'): ReturnType<HubScreen['render']> => {
     const chat = loadChatConfig();
     const sid = withAchievementsDb(fx.ach, (db) => createSession(db, chat, fx.boardId, { handle: 'bob', sysop: true, client: 'test' }).sid);
     const hello = { cols: 80, rows: 25, mouse: true, kitty } as ScreenInfo['hello'];
@@ -50,7 +50,7 @@ describe('hub screen: inline pictures under the shared-picture announcement', ()
     const roomId = r.id ?? r.room?.id ?? '';
     screen.joinRoom(roomId);
     screen.render(true);
-    const e: EventRec = { seq: 1, type: 'file_shared', room_id: roomId, label: '', user: 'alice@b', ref: 'f1', at: Date.now(), text: 'cat.png|33|image', reply_to: '', origin_board: '' };
+    const e: EventRec = { seq: 1, type: 'file_shared', room_id: roomId, label: '', user: 'alice@b', ref: 'f1', at: Date.now(), text, reply_to: '', origin_board: '' };
     (screen as unknown as { event(e: EventRec): void }).event(e);
     return screen.render(false);
   };
@@ -75,5 +75,12 @@ describe('hub screen: inline pictures under the shared-picture announcement', ()
     expect(d).toContain('shared a picture: cat.png');
     expect(d).toMatch(/\x1b\[(?:91|38;5;196)m::::/); // red row (cube 196 goes out as its ANSI twin 91)
     expect(d).toMatch(/\x1b\[38;5;21m\.\.\.\./); // blue row
+  });
+
+  // LIVE FAIL row 30: a .txt upload landed on the hub (kind text) but the door painted nothing.
+  it('a non-picture file says who shared it, as the TS LIVECHAT door does', () => {
+    const d = (share(false, 'notes.txt|20460|text') as Buffer).toString('latin1');
+    expect(d).toContain('[alice@b shared a file: notes.txt]');
+    expect(screen!.model.lines.some((l) => l.text === 'File: notes.txt')).toBe(true);
   });
 });

@@ -832,7 +832,7 @@ export class HubScreen implements PartylineScreen {
       const i = m.lines.findIndex((x) => x.id === e.ref);
       if (i >= 0) { m.lines.splice(i, 1); m.linesChanged(); }
     } else if (e.type === 'file_shared') {
-      // livechat.c shared_add: text is "name|size|kind", the ref is the file id; only a picture says anything.
+      // livechat.c shared_add: text is "name|size|kind", the ref is the file id.
       const [name = '', , kind = ''] = e.text.split('|');
       if (e.ref && this.shared.length < 64) {
         this.shared.push({ id: e.ref, name: name.slice(0, 63), kind: kind.slice(0, 11) });
@@ -842,6 +842,11 @@ export class HubScreen implements PartylineScreen {
         }
         // A terminal cannot play it: name it so the caller knows to watch in web chat.
         else if (kind === 'video') m.addLine(newLine(SYSTEM, '', '', `${e.user.slice(0, 30)} shared a video: ${name.slice(0, 60)} (watch in web chat)  #${this.shared.length} [VIDEO] ${name.slice(0, 60)}`));
+        // Any other file: LIVECHAT file-sharing.ts file:shared, a note line and a "File: NAME" activity line.
+        else {
+          m.addLine(newLine(NOTE, '', '', `[${e.user.slice(0, 30)} shared a file: ${name.slice(0, 60)}]`));
+          m.addLine(newLine(ACTIVITY_LINE, stamp(e.at), '', `File: ${name.slice(0, 60)}`));
+        }
       }
     } else if (e.type === 'discord_mirror') {
       // Same wording and audience as livechat-host.ts and the board bridge: this board's other callers;
