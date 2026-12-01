@@ -124,7 +124,7 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   // Self-service change: an Account token, or a board session of a linked BBS user (its user key is the bare account handle; the /api/chat gateway).
   router.post('/accounts/me/password', (req: AccountRequest, res: Response) => {
     const change = (db: Database.Database, account: accounts.AccountRow | null): AccountAuthReply => {
-      if (!account) throw new SurfaceError('not_found', 404, 'this BBS user has no Partyline account');
+      if (!account) throw new SurfaceError('not_found', 404, 'this BBS user has no Up Rough account');
       charge([{ key: `acct:pwchange:${account.id}`, limit: { max: 10, windowSeconds: 3600 } }]);
       const token = accounts.changePassword(db, account, body(req).oldPassword, body(req).newPassword);
       return { account: accounts.toAccount(chat, account), token };

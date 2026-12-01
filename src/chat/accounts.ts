@@ -205,7 +205,7 @@ export function requestPasswordReset(db: Database.Database, email: unknown): voi
     row.email,
     'Your Partyline password reset code',
     [
-      'Someone asked to reset the password of the Partyline account with this',
+      'Someone asked to reset the password of the Up Rough account with this',
       'address. The code is:',
       '',
       code,

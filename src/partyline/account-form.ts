@@ -30,8 +30,8 @@ export interface AccountGateway {
 export const isNeedsAccount = (r: BoardSessionReply): r is NeedsAccountReply => 'needs_account' in r && r.needs_account === true;
 
 export const FORM_TEXT = {
-  title: 'Partyline needs a Partyline account for you. One account works on every board.',
-  notBoardLogin: 'Your login on this board is not a Partyline account. New here? Press R.',
+  title: 'Partyline needs an Up Rough account. One account for Partyline, achievements and doors on every board.',
+  notBoardLogin: 'Your login on this board is not an Up Rough account. New here? Press R.',
   choose: '[R] Register a new account   [L] Link an account you already have   [Q] Quit',
   handleTaken: 'That handle is taken. Pick another handle.',
   emailTaken: 'That email is already used by another account.',
@@ -39,7 +39,7 @@ export const FORM_TEXT = {
   badPassword: 'A password is 8-128 characters.',
   badEmail: 'That is not an email address Partyline can use.',
   mismatch: 'The passwords do not match. Type them again.',
-  wrongPassword: 'Wrong Partyline handle or password. No Partyline account yet? Esc, then R.',
+  wrongPassword: 'Wrong Up Rough handle or password. No Up Rough account yet? Esc, then R.',
   failed: 'Partyline could not save the account. Try again in a moment.',
 } as const;
 
@@ -203,7 +203,7 @@ export class AccountForm implements PartylineScreen {
       if (h) lines.push(this.info.reply.handle_free ? ` The handle ${h} is free.` : ` The handle ${h} is taken: link it if it is yours, or register another.`, '');
       lines.push(` ${FORM_TEXT.choose}`);
     } else {
-      lines.push(this.mode === 'register' ? ' Register a new Partyline account (Esc goes back)' : ' Link an existing Partyline account (Esc goes back)', '');
+      lines.push(this.mode === 'register' ? ' Register a new Up Rough account (Esc goes back)' : ' Link an existing Up Rough account (Esc goes back)', '');
       this.fields.forEach((f, i) => {
         if (i > this.at) return;
         const v = this.values[f.key];
