@@ -82,6 +82,8 @@ export const CHAT_EVENT_TYPES = [
   'motd',
   'presence',
   'board_joined',
+  /** A board's chat profile (name, description, icon, banner) changed; ref = the owner board id. Seen by every session. */
+  'board_profile',
   /** Board-local BBS activity (ref = the BBS event type); see BBS_EVENT_TYPES. */
   'bbs',
   /** A board's sysop switched the Discord mirror; ref = the board id upper-cased, text = '1' on / '0' off. Seen by every session. */

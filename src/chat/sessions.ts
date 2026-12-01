@@ -6,6 +6,7 @@
  * `left` for every room it was in. Presence is the set of live sessions.
  */
 import * as crypto from 'crypto';
+import { recordBoardSysop } from './board-profiles';
 import type Database from 'better-sqlite3';
 import { CHAT_LIMITS } from '../../contract/chat-types';
 import type { BoardAccountReply, NeedsAccountReply, SessionReply } from '../../contract/chat-types';
@@ -123,8 +124,9 @@ export function boardSession(
   db: Database.Database,
   cfg: ChatConfig,
   boardId: string,
-  body: { handle?: unknown; bbs_user?: unknown; prefill?: unknown; sysop?: unknown; client?: unknown; bot?: unknown }
+  body: { handle?: unknown; bbs_user?: unknown; prefill?: unknown; sysop?: unknown; client?: unknown; bot?: unknown; board_sysop?: unknown }
 ): SessionReply | NeedsAccountReply {
+  recordBoardSysop(db, boardId, body.board_sysop);
   if (body.bbs_user !== undefined && body.bot !== true && validBbsUser(body.bbs_user) && !linkedAccount(db, boardId, body.bbs_user)) {
     const prefill = cleanPrefill(body.prefill);
     return { needs_account: true, prefill, handle_free: handleFree(db, prefill.handle ?? body.bbs_user) };

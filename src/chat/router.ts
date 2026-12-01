@@ -25,6 +25,7 @@ import { clampMaxBytes, displayLabels, fitRows, markOrigin, renderText, sendText
 import * as roles from './roles';
 import { accountSession, actingCtx, boardSession, botUsers, expireSession, sessionViaBoard, resolveSession, startSweeper } from './sessions';
 import * as accounts from './accounts';
+import { boardProfilesRouter } from './board-profiles';
 import { charge } from '../achievements/ratelimit';
 import type { ChatCtx } from './sessions';
 import * as files from './files';
@@ -233,6 +234,8 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     const out = run(req, false, (db, ctx) => ({ rev: headSeq(db), rows: store.listRooms(db, ctx) }));
     sendText(res, renderText('ROOMS', out.rev, out.rows.map((r) => [r.id, r.name, r.topic, r.visibility, r.members, r.owner, r.kind])));
   });
+  // Board profiles (Discord-style server name, description, icon, banner): board-profiles.ts.
+  router.use(boardProfilesRouter(run));
   router.get('/rooms', (req: Request, res: Response) => {
     res.json(run(req, false, (db, ctx) => store.listRooms(db, ctx)));
   });
