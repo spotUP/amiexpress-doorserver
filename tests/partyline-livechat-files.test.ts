@@ -68,6 +68,10 @@ test('file upload asks the relay, refuses a second request, and ends on the rela
   f.onUploadResult('ok abc');
   f.handlers['file:upload']({});
   expect(ctrl).toHaveLength(3);
+  // A dropped or pasted picture: the relay sends U request, which runs the same /upload ask.
+  f.onUploadResult('ok abc');
+  f.onUploadResult('request');
+  expect(ctrl).toHaveLength(4);
   const none = setup({ uploadMode: 'none' });
   none.f.handlers['file:upload']({});
   expect(none.sent[0].data.error).toBe(UPLOAD_NOT_HERE);

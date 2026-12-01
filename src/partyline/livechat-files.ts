@@ -52,7 +52,7 @@ export function previewQuality(conn: FilesHost['conn']): 'full' | 'pal' {
 
 export function filesAndDrawing(h: FilesHost): {
   handlers: Record<string, (d: Payload) => void>;
-  /** A `U` frame payload: `ok <fileId>` or `fail <reason>`. */
+  /** A `U` frame payload: `ok <fileId>` or `fail <reason>`, or `request` (the caller dropped or pasted a picture: run /upload). */
   onUploadResult: (payload: string) => void;
   /** A visible store event for the caller's room; true when it was a file or canvas event. */
   onEvent: (e: { type: string; room_id: string | null; user: string; ref: string | null; text: string | null }) => boolean;
@@ -117,6 +117,8 @@ export function filesAndDrawing(h: FilesHost): {
   return {
     handlers,
     onUploadResult(payload) {
+      // A browser drop or paste reaches the board, not the door: the relay asks here, as LC's drop did through its bridge.
+      if (payload.trim() === 'request') { handlers['file:upload']!({}); return; }
       const m = /^(ok|fail)\s*(.*)$/.exec(payload.trim());
       if (!m) return;
       waitingSince = 0;

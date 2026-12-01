@@ -35,7 +35,7 @@ Client to hub:
 | `R` | RESIZE | `<cols>x<rows>` |
 | `C` | ACK | u32 BE: sequence of the last `D`/`G` fully written |
 | `P` | PING | any bytes; echoed in `O` |
-| `U` | UPLOAD result | `ok <fileId>` or `fail <reason>` (P6) |
+| `U` | UPLOAD result | `ok <fileId>` or `fail <reason>` (P6); `request` = the caller dropped or pasted a picture, run `/upload` (hub answers `T upload`) |
 | `M` | MEDIA (1.1) | voice/video from the caller's browser, only with `media=1`; same layout as hub `M` below; ignored by older hubs |
 | `Q` | BYE | `carrier`, `timeout`, `sysop` or `user` |
 
