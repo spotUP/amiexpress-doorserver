@@ -19,6 +19,8 @@ const WRAP_MAX = 24, CHAT_ROWS_MAX = 64;
  * from CMD_HELP, the Partyline command registry. A '---' row is a separator: the keys skip it, a click on it does nothing.
  */
 export const MENU_TEXT = ' Chat   Users   Message   Media   View  ';
+/** LIVECHAT menu-bar.ts MASTHEAD_TITLE: the name at the right end of the menu bar. */
+export const MASTHEAD_TITLE = 'PARTYLINE';
 export const MENU_LABELS = ['Chat', 'Users', 'Message', 'Media', 'View'];
 export const MENU_COL = [1, 8, 16, 26, 34];
 /** LIVECHAT COMMAND_MENU: which menu a command sits in; a name not listed goes to Message. */
@@ -102,15 +104,17 @@ export class DrawState {
 function drawMenubar(c: Cells, m: Model): void {
   const p = m.pal, w = c.cols;
   c.bar(0, 0, w, MENU_TEXT, p.barInk, p.accent, 0);
-  if (w < 60) return;
+  // LIVECHAT menu-bar.ts: the masthead runs from menusEndColumn() (the menus' 40 columns) and shows only when it
+  // fits MASTHEAD_TITLE plus six columns of rail. shortcut: a still rail, not the SDK door-chrome animation.
+  const start = MENU_TEXT.length;
+  if (w - start < MASTHEAD_TITLE.length + 6) return;
   c.pen(p.accent, p.accent, 0);
-  c.fill(0, 36, 1, w - 12 - 36 + 1, 0x2f);
-  if (48 <= w - 12) c.put(0, 48, 0x20);
+  c.fill(0, start, 1, w - 12 - start + 1, 0x2f);
   c.pen(p.grey, p.accent, 0);
   c.put(0, w - 11, 0x20);
   c.put(0, w - 1, 0x20);
   c.pen(p.ink, p.accent, 0);
-  c.text(0, w - 10, 'LIVE CHAT', 9);
+  c.text(0, w - 10, MASTHEAD_TITLE, 9);
 }
 
 function drawSideItem(c: Cells, m: Model, it: Side, row: number, col: number, width: number, sel: boolean): void {

@@ -2,6 +2,8 @@
  * The hub engine's overlays (help, view, modal, search, settings) draw cell for cell like the C LIVECHAT68
  * door. Fixture: tests/fixtures/partyline/lc68-overlays-c.txt, dumped by gen/lc-overlay-dump.c (rebuild
  * command in its header) from amiexpress-web sdk/c/examples/livechat/livechat_ui.c.
+ * Row 0 (the menu bar) is re-stamped to LIVECHAT ui/menu-bar.ts (five menus, PARTYLINE masthead from column 40)
+ * wherever the dump showed the bar: livechat_ui.c still draws the pre-2026-11-17 "Chat v4.0.0 Tools View Help" bar.
  */
 import * as fs from 'fs';
 import * as path from 'path';

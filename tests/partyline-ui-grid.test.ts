@@ -1,6 +1,8 @@
 /**
  * Port of amiexpress-web sdk/c/tests/test_livechat_ui.c compare(): the hub engine draws the LIVECHAT68 main
  * screen cell for cell like the C door. Fixtures are the TS-door grids the C test reads (lc68-ts-main-*.grid).
+ * Row 0 of each grid is refreshed to the LIVECHAT menu bar since 2026-11-17 (ui/menu-bar.ts: five menus, PARTYLINE
+ * masthead from menusEndColumn()); the grids were captured before that rewrite.
  */
 import * as fs from 'fs';
 import * as path from 'path';
