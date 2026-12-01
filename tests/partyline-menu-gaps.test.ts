@@ -1,0 +1,96 @@
+/**
+ * LIVECHAT menu-bar.ts / context-menus.ts / voice-channel-ux.ts on the Partyline hub screen: the five menus with
+ * their command rows, the `r` render-mode key, the View rows, the stream menu, and the user menu's Un- labels.
+ */
+import { makeAchievementsFixture } from './achievements/helpers';
+import type { AchievementsFixture } from './achievements/helpers';
+import { withAchievementsDb } from '../src/achievements/db';
+import { loadChatConfig } from '../src/chat/config';
+import { createSession, _stopChatSweepersForTests } from '../src/chat/sessions';
+import * as store from '../src/chat/store';
+import { chatScreen } from '../src/partyline/ui/screen';
+import { FOCUS_SIDEBAR, SIDE_USER, newSide } from '../src/partyline/ui/model';
+import { MENU_COMMAND, MENU_ITEMS, MENU_LABELS, commandLabel } from '../src/partyline/ui/draw';
+import type { HubScreen } from '../src/partyline/ui/screen';
+import type { ScreenInfo } from '../src/partyline/session';
+
+type Inner = { menuAction(l: string): void; runLine(l: string): void; sideMenu(r: number, c: number): void; av: { call: string } };
+
+describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
+  let fx: AchievementsFixture;
+  let screen: HubScreen;
+  beforeEach(() => {
+    fx = makeAchievementsFixture();
+    const chat = loadChatConfig();
+    const sid = withAchievementsDb(fx.ach, (db) => createSession(db, chat, fx.boardId, { handle: 'bob', sysop: true, client: 'test' }).sid);
+    const hello = { cols: 80, rows: 25, mouse: true } as ScreenInfo['hello'];
+    screen = chatScreen(fx.ach, chat)({ sid, user: 'bob', boardId: fx.boardId, hello, markDirty: () => undefined, quit: () => undefined }) as HubScreen;
+    const r = screen.tryRun(true, (db, ctx) => store.createRoom(db, ctx, { name: 'lobby' })) as unknown as { id?: string; room?: { id: string } };
+    screen.joinRoom(r.id ?? r.room?.id ?? '');
+    screen.render(true);
+  });
+  afterEach(() => { jest.restoreAllMocks(); screen.close(); _stopChatSweepersForTests(); fx.cleanup(); });
+
+  const inner = (): Inner => screen as unknown as Inner;
+  const send = (s: string): void => { screen.input(Buffer.from(s, 'latin1')); screen.render(false); };
+  const last = (): string => screen.model.lines[screen.model.lines.length - 1].text;
+
+  it('has LIVECHAT five menus; Users holds /who, View holds render mode and focus/grid', () => {
+    expect(MENU_LABELS).toEqual(['Chat', 'Users', 'Message', 'Media', 'View']);
+    expect(MENU_ITEMS[1]).toContain(commandLabel('List users in channel'));
+    expect(MENU_ITEMS[1]).not.toContain('---');
+    expect(MENU_ITEMS[4]).toEqual(expect.arrayContaining(['Cycle Render Mode (r)', 'Video Focus / Grid']));
+    for (const m of [0, 2, 3, 4]) expect(MENU_ITEMS[m]).toContain('---');
+  });
+
+  it('a command row runs a no-argument command and Up/Down skip separators', () => {
+    const run = jest.spyOn(inner(), 'runLine');
+    inner().menuAction(commandLabel('List users in channel'));
+    expect(MENU_COMMAND.get(commandLabel('List users in channel'))).toBe('who');
+    expect(run).toHaveBeenCalledWith('/who');
+    send('\t'); send('\t'); // menu focus from the input, as lane1 does
+    for (let i = 0; i < 4; i++) send('\x1b[C');
+    expect(screen.model.menu).toBe(4);
+    for (let i = 0; i < 30; i++) { send('\x1b[B'); expect(MENU_ITEMS[screen.model.menu][screen.model.menuSel]).not.toBe('---'); }
+  });
+
+  it('r cycles the render mode only in voice and outside the input; the View rows print LIVECHAT messages', () => {
+    screen.model.focus = FOCUS_SIDEBAR;
+    inner().menuAction('Cycle Render Mode (r)');
+    expect(last()).toBe('Render mode applies to the webcam stream — join a voice channel first.');
+    inner().av.call = 'room1';
+    send('r');
+    expect(last()).toBe('Video render mode: braille');
+    inner().menuAction('Cycle Render Mode (r)');
+    expect(last()).toBe('Video render mode: ascii');
+    inner().menuAction('Video Focus / Grid');
+    expect(last()).toBe('Video grid not active — join a voice channel and enable video.');
+    inner().av.call = '';
+  });
+
+  it('the stream menu has LIVECHAT items and View Profile opens the profile of the tile user', () => {
+    const prof = jest.spyOn(screen as unknown as { profileOverlay(u: string): void }, 'profileOverlay').mockImplementation(() => undefined);
+    screen.streamMenu('alice@UPROUGH', 3, 3);
+    expect(screen.model.popup?.items).toEqual(['Focus (Fullscreen)', 'Hide Stream', 'Mute Audio', '---', 'View Profile', 'Send Message']);
+    (screen as unknown as { popupPick(i: number): void }).popupPick(4);
+    expect(prof).toHaveBeenCalledWith('alice@UPROUGH');
+  });
+
+  it('the user menu reads Unmute User / Unignore / Unblock once the action is applied', () => {
+    screen.model.side = [newSide(SIDE_USER, false, 'alice')];
+    screen.model.side[0].id = 'alice@UPROUGH';
+    screen.model.sideSel = 0;
+    inner().sideMenu(3, 3);
+    expect(screen.model.popup?.items).toEqual(expect.arrayContaining(['Mute User', 'Ignore', 'Block']));
+    expect(screen.model.popup?.items).not.toContain('Unignore');
+    (screen.model as { popup: unknown }).popup = null;
+    jest.spyOn(store, 'listIgnores').mockReturnValue([{ user: 'Alice@UPROUGH', at: 0 }] as ReturnType<typeof store.listIgnores>);
+    jest.spyOn(store, 'requireNotMuted').mockImplementation(() => { throw new Error('muted'); });
+    inner().sideMenu(3, 3);
+    expect(screen.model.popup?.items).toEqual(expect.arrayContaining(['Unmute User', 'Unignore', 'Unblock']));
+    const run = jest.spyOn(inner(), 'runLine');
+    const s = screen as unknown as { popupPick(i: number): void };
+    s.popupPick(screen.model.popup!.items.indexOf('Unignore'));
+    expect(run).toHaveBeenCalledWith('/unignore alice@UPROUGH');
+  });
+});

@@ -149,7 +149,7 @@ describe('hub screen lane 1: LIVECHAT input, menus, sidebar and function keys', 
 
   it('a menu item runs from the keyboard and from a click: Join Channel fills /join', () => {
     send('\t'); send('\t');
-    send('\x1b[B'); send('\x1b[B'); send('\x1b[B');
+    send('\x1b[B'); send('\x1b[B');
     expect(MENU_ITEMS[0][screen.model.menuSel]).toBe('Join Channel...');
     send('\r');
     expect([screen.model.focus, screen.model.input]).toEqual([FOCUS_INPUT, '/join ']);

@@ -12,7 +12,7 @@ import { createRoom, joinRoom, listMemberships, listRooms, postMessage } from '.
 import { canonical } from '../src/partyline/commands';
 import { cellFg, cellBg, cellFlags, BG_DEFAULT } from '../src/partyline/ui/cells';
 import { chatScreen } from '../src/partyline/ui/screen';
-import { MENU_COL } from '../src/partyline/ui/draw';
+import { MENU_COL, MENU_ITEMS } from '../src/partyline/ui/draw';
 import { ACTIVITY_LINE, FOCUS_INPUT, FOCUS_MENU, LIVE, SIDE_HEAD, SIDE_ROOM, SIDE_USER, newLine, newSide } from '../src/partyline/ui/model';
 import type { HubScreen } from '../src/partyline/ui/screen';
 import type { ScreenInfo } from '../src/partyline/session';
@@ -288,14 +288,14 @@ describe('hub screen commands', () => {
 
     it('dropdown: an item press closes the menu and runs it (Toggle Sidebar, Keyboard Shortcuts)', () => {
       screen.render(true);
-      press(MENU_COL[2], 0); screen.render(true);
+      press(MENU_COL[4], 0); screen.render(true);
       const dd = screen.drawState.hits.r.find((h) => h.id === 2)!;
-      press(dd.left, dd.top + 2);
+      press(dd.left, dd.top + MENU_ITEMS[4].indexOf('Toggle Sidebar (F2)'));
       expect(screen.model.menu).toBe(-1); expect(screen.model.sidebarHidden).toBe(true);
       press(0, 24); expect(screen.model.sidebarHidden).toBe(false); // the status line shows the sidebar again
-      press(MENU_COL[3], 0); screen.render(true);
+      press(MENU_COL[0], 0); screen.render(true);
       const d2 = screen.drawState.hits.r.find((h) => h.id === 2)!;
-      press(d2.left, d2.top + 1);
+      press(d2.left, d2.top + MENU_ITEMS[0].indexOf('Keyboard Shortcuts'));
       expect(screen.over.help).toBe(true);
     });
 

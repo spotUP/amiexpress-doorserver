@@ -6,22 +6,56 @@
  */
 import { Cells, Hits, DEFAULT, BOLD, BG_DEFAULT, REVERSE, menuWidth, wrap } from './cells';
 import { cover, drawOverlays, OverlayState, Rect } from './overlays';
-import { drawSlash } from './slash';
+import { CMD_HELP, drawSlash } from './slash';
 import { atGhostTail } from './at-complete';
 import { Model, Line, Side, inputCol, inputMarked, inputVisible, lineMarked, mentionsSelf, typingMarked, SIDE_HEAD, SIDE_ROOM, SIDE_USER, FOCUS_INPUT, FOCUS_SIDEBAR } from './model';
 
 export const HIT_NONE = 0, HIT_MENU = 1, HIT_DROPDOWN = 2, HIT_SIDEBAR = 3, HIT_CHAT = 4, HIT_INPUT = 5,
   HIT_STATUS = 6, HIT_POPUP = 7, HIT_SCROLLBAR = 12; // the C lc_hit numbers
 const WRAP_MAX = 24, CHAT_ROWS_MAX = 64;
-export const MENU_TEXT = ' Chat v4.0.0   Tools   View   Help  ';
-export const MENU_COL = [1, 15, 23, 30];
+/**
+ * LIVECHAT ui/menu-bar.ts: five menus (Chat, Users, Message, Media, View) whose labels fill exactly 40 columns, at the
+ * SDK MenuBar spacing (` label ` plus one column). Each menu ends with its slash-command rows (COMMAND_MENU), built
+ * from CMD_HELP, the Partyline command registry. A '---' row is a separator: the keys skip it, a click on it does nothing.
+ */
+export const MENU_TEXT = ' Chat   Users   Message   Media   View  ';
+export const MENU_LABELS = ['Chat', 'Users', 'Message', 'Media', 'View'];
+export const MENU_COL = [1, 8, 16, 26, 34];
+/** LIVECHAT COMMAND_MENU: which menu a command sits in; a name not listed goes to Message. */
+const COMMAND_MENU: Record<string, string> = {};
+for (const [menu, names] of [
+  ['Chat', 'create delete join leave topic rooms invite uninvite mode motd help quit'],
+  ['Users', 'who whois away back status nick ignore unignore op ban unban kick mute unmute'],
+  ['Media', 'react unreact reactions thumbsup love emoji emojis customemoji draw files upload view'],
+  ['View', 'settings sounds compact timestamps events discord clear mic voice deafen undeafen'],
+]) for (const n of names.split(' ')) COMMAND_MENU[n] = menu;
+/** LIVECHAT commandLabel: the description's first sentence, a parenthesis dropped when too wide, then cut at a word. */
+export function commandLabel(description: string): string {
+  const W = 36;
+  let text = description.split('. ')[0].replace(/\.$/, '');
+  if (text.length > W) text = text.replace(/\s*\([^)]*\)/g, '');
+  if (text.length <= W) return text;
+  const cut = text.slice(0, text[W - 3] === ' ' ? W - 2 : W - 3);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : cut.length)}...`;
+}
+/** A command row's label to its command name: screen.ts menuAction runs it as LIVECHAT onCommand does. */
+export const MENU_COMMAND = new Map<string, string>();
+const commandRows = (menu: string, separator = true): string[] => {
+  const rows = CMD_HELP.filter(([n]) => (COMMAND_MENU[n] ?? 'Message') === menu).map(([n, , desc]) => {
+    const label = commandLabel(desc);
+    MENU_COMMAND.set(label, n);
+    return label;
+  });
+  return rows.length && separator ? ['---', ...rows] : rows;
+};
+// shortcut: c.menu does not scroll; the tallest menu (Chat, 21 rows) fits a 25-row screen, a shorter one cuts it.
 export const MENU_ITEMS: ReadonlyArray<readonly string[]> = [
-  ['Help (F1)', 'Channel List (F2)', 'Next Channel (F3)', 'Join Channel...', 'Leave Channel'],
-  ['Emoji (F4)', 'Files (F6)', 'Pins (F7)', 'Search (Ctrl+F)', 'Threads'],
-  ['Settings (Ctrl+S)', 'Theme', 'Toggle Sidebar', 'Clear Chat'],
-  ['About', 'Keyboard Shortcuts', 'Quit (Ctrl+Q)'],
+  ['Help (F1)', 'Channels / Users (F3)', 'Join Channel...', 'Leave Channel', ...commandRows('Chat'), '---', 'About', 'Keyboard Shortcuts', 'Quit (Ctrl+Q)'],
+  commandRows('Users', false),
+  ['Search (Ctrl+F)', 'Pins (F7)', 'Threads', ...commandRows('Message')],
+  ['Emoji (F4)', 'Files (F6)', ...commandRows('Media')],
+  ['Settings (Ctrl+S)', 'Theme', 'Cycle Render Mode (r)', 'Video Focus / Grid', 'Toggle Sidebar (F2)', 'Clear Chat', ...commandRows('View')],
 ];
-export const MENU_LABELS = ['Chat v4.0.0', 'Tools', 'View', 'Help'];
 
 export class DrawState {
   hits = new Hits();
@@ -200,7 +234,7 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState): { cr: 
   d.covers.length = 0;
   d.barRows = 0;
   drawMenubar(c, m);
-  for (let i = 0; i < 4; i++) d.hits.add(HIT_MENU, 0, MENU_COL[i], 1, MENU_LABELS[i].length);
+  for (let i = 0; i < MENU_LABELS.length; i++) d.hits.add(HIT_MENU, 0, MENU_COL[i], 1, MENU_LABELS[i].length);
   d.hits.add(HIT_STATUS, H - 1, 0, 1, W);
   d.hits.add(HIT_INPUT, H - 4, 0, 3, W);
   if (side) { drawSidebar(c, m, side.top, side.h, side.left, side.w); d.hits.add(HIT_SIDEBAR, side.top + 1, side.left + 1, side.h - 2, side.w - 2); }

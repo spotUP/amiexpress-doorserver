@@ -20,7 +20,7 @@ import { BOT_PREFIX, displayLabels } from '../../chat/render';
 import { userHistory } from '../../chat/notes';
 import { botUsers, loginSession, getScreenPlace, newId, resolveSession, setScreenPlace } from '../../chat/sessions';
 import type { ChatCtx } from '../../chat/sessions';
-import { applyCanvasOps, dmHistory, dmThreads, postDm, postDmGroup, editMessage, getCanvas, getPrefs, joinRoom, listMemberships, markRead, roomHeadSeq, listPins, listRooms, entryHistory, memberUsers, postMessage, profileOf, reactionRows, roomMembers, search, setPrefs, setPresence, setTyping, threadHistory } from '../../chat/store';
+import { applyCanvasOps, dmHistory, dmThreads, postDm, postDmGroup, editMessage, getCanvas, getPrefs, joinRoom, listMemberships, markRead, roomHeadSeq, listIgnores, listPins, requireNotMuted, listRooms, entryHistory, memberUsers, postMessage, profileOf, reactionRows, roomMembers, search, setPrefs, setPresence, setTyping, threadHistory } from '../../chat/store';
 import type { PartylineScreen, RenderPart, ScreenFactory, ScreenInfo } from '../session';
 import fs from 'fs';
 import { openPreview } from '../../chat/files';
@@ -31,7 +31,7 @@ import { M_FG } from './cells';
 import { PICTURE, rgbCube } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
-import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_ITEMS, MENU_LABELS } from './draw';
+import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_COMMAND, MENU_ITEMS, MENU_LABELS } from './draw';
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
@@ -1061,6 +1061,7 @@ export class HubScreen implements PartylineScreen {
     }
     if (k === K_ALT_R || k === K_ALT_F || k === K_ALT_L) { this.layoutKey(k); return; } // LIVECHAT screen keys: any focus
     if (m.popup) { this.popupKey(k); return; }
+    if (k === 0x72 && m.focus !== FOCUS_INPUT && this.av.call !== '') { this.cycleRenderMode(); return; } // LIVECHAT `r`: outside the input, in voice only
     if (m.focus === FOCUS_MENU && this.menuKey(k)) return;
     if (m.focus === FOCUS_SIDEBAR && this.sideKey(k)) return;
     if (m.pick !== '' && this.pickLineKey(k)) return;
@@ -1232,7 +1233,7 @@ export class HubScreen implements PartylineScreen {
       if (m.menu >= 0 && h.id === HIT_MENU) {
         const k = MENU_COL.findIndex((c, i) => col >= c && col < c + MENU_LABELS[i].length);
         if (k >= 0 && k !== m.menu) { m.menu = k; m.menuSel = 0; }
-      } else if (m.menu >= 0 && h.id === HIT_DROPDOWN) m.menuSel = h.dr;
+      } else if (m.menu >= 0 && h.id === HIT_DROPDOWN && MENU_ITEMS[m.menu][h.dr] !== '---') m.menuSel = h.dr;
       else if (m.popup && h.id === HIT_POPUP && m.popup.items[h.dr] !== '---') m.popup.sel = h.dr;
       return;
     }
@@ -1293,6 +1294,7 @@ export class HubScreen implements PartylineScreen {
     }
     if (h.id === HIT_DROPDOWN && m.menu >= 0 && h.dr < MENU_ITEMS[m.menu].length) {
       const it = MENU_ITEMS[m.menu][h.dr];
+      if (it === '---') return;
       m.menu = -1; m.focus = FOCUS_INPUT;
       this.menuAction(it);
       return;
@@ -1390,7 +1392,11 @@ export class HubScreen implements PartylineScreen {
     const m = this.model, n = MENU_ITEMS.length;
     if (m.menu < 0) m.menu = 0;
     if (k === K_LEFT || k === K_RIGHT) { m.menu = (m.menu + (k === K_LEFT ? n - 1 : 1)) % n; m.menuSel = 0; return true; }
-    if (k === K_UP || k === K_DOWN) { const c = MENU_ITEMS[m.menu].length; m.menuSel = (m.menuSel + (k === K_UP ? c - 1 : 1)) % c; return true; }
+    if (k === K_UP || k === K_DOWN) {
+      const it = MENU_ITEMS[m.menu], c = it.length;
+      do m.menuSel = (m.menuSel + (k === K_UP ? c - 1 : 1)) % c; while (it[m.menuSel] === '---');
+      return true;
+    }
     if (k === K_ENTER) { const it = MENU_ITEMS[m.menu][m.menuSel]; m.menu = -1; m.focus = FOCUS_INPUT; this.menuAction(it); return true; }
     if (k === K_ESC) { m.menu = -1; m.focus = FOCUS_INPUT; return true; }
     return false;
@@ -1422,9 +1428,15 @@ export class HubScreen implements PartylineScreen {
     const sysop = this.tryRun(false, (_db, ctx) => ctx.sysop) === true;
     if (it.kind === SIDE_USER) {
       if (this.model.isSelfHandle(it.id ?? it.label)) return; // LIVECHAT userList select/rightclick skip the caller's own row
-      const items = ['View Profile', 'Send Message', 'Whois', '---', 'Mention', 'Add Note', 'View History', '---', 'Mute User', 'Ignore', 'Block'];
+      const user = it.id ?? it.label;
+      // LIVECHAT core/mute-list.ts muteMenuLabels: an applied level reads Unmute / Unignore / Unblock. Partyline's Ignore
+      // and Block are the one server ignore list, so both flip together; Mute is the room moderation mute.
+      const ignored = this.tryRun(false, (db, ctx) => listIgnores(db, ctx).some((r) => r.user.toLowerCase() === user.toLowerCase())) === true;
+      const muted = this.tryRun(false, (db) => { try { requireNotMuted(db, this.roomId, user); return false; } catch { return true; } }) === true;
+      const items = ['View Profile', 'Send Message', 'Whois', '---', 'Mention', 'Add Note', 'View History', '---',
+        muted ? 'Unmute User' : 'Mute User', ignored ? 'Unignore' : 'Ignore', ignored ? 'Unblock' : 'Block'];
       // LIVECHAT server.ts openUserMenuAtRow gets the row's full username (sidebar-items-builder.ts u.username), not the shown nick.
-      this.popupOpen(sysop ? [...items, '---', 'Kick User', 'Ban User'] : items, row, col, { user: it.id ?? it.label });
+      this.popupOpen(sysop ? [...items, '---', 'Kick User', 'Ban User'] : items, row, col, { user });
     } else if (it.kind === SIDE_ROOM) {
       const items = ['Join', 'Leave', 'Info', 'Expand/Collapse', '---', it.id !== undefined && this.pinned.has(it.id) ? 'Unpin Channel' : 'Pin Channel'];
       this.popupOpen(sysop ? [...items, 'Clear History', 'Archive', 'Delete Channel'] : items, row, col, { roomId: it.id, user: it.label });
@@ -1480,6 +1492,8 @@ export class HubScreen implements PartylineScreen {
       }
       case 'Mute User': this.runLine(`/mute ${user}`); return;
       case 'Ignore': case 'Block': this.runLine(`/ignore ${user}`); return; // LIVECHAT Block is the server-side ignore
+      case 'Unmute User': this.runLine(`/unmute ${user}`); return;
+      case 'Unignore': case 'Unblock': this.runLine(`/unignore ${user}`); return;
       case 'Info': this.systemLine(`Channel: ${user}`); return;
       case 'Expand/Collapse': {
         const it = m.side.find((s) => s.kind === SIDE_ROOM && s.id === roomId);
@@ -1506,9 +1520,17 @@ export class HubScreen implements PartylineScreen {
 
   /** The menu bar's items and their function keys (LIVECHAT menu-bar.ts handlers). */
   private menuAction(label: string): void {
-    const o = this.over;
+    const o = this.over, cmd = MENU_COMMAND.get(label);
+    if (cmd !== undefined) { this.commandRow(cmd); return; }
     switch (label.replace(/ \(.*\)$/, '')) {
       case 'Help': case 'Keyboard Shortcuts': o.help = true; o.helpTop = 0; return;
+      case 'Channels / Users': this.switchSideView(); return;
+      case 'Cycle Render Mode':
+        if (this.av.call === '') { this.systemLine('Render mode applies to the webcam stream \u2014 join a voice channel first.'); return; }
+        this.cycleRenderMode();
+        return;
+      // shortcut: Partyline has no video grid yet, so this is LIVECHAT's no-grid branch; wire the toggle with the grid.
+      case 'Video Focus / Grid': this.systemLine('Video grid not active \u2014 join a voice channel and enable video.'); return;
       case 'Channel List': case 'Toggle Sidebar': this.toggleSidebar(); return;
       case 'Next Channel': this.nextChannel(); return;
       case 'Join Channel...': this.fillInput('/join '); return;
@@ -1524,6 +1546,33 @@ export class HubScreen implements PartylineScreen {
       case 'About': this.runLine('/about'); return;
       case 'Quit': this.key(17); return;
     }
+  }
+
+  /**
+   * LIVECHAT menu-bar.ts onCommand for a command row: /create opens the dialog, a message argument starts the message
+   * picker, a user or channel argument opens its pick list, no required argument runs it, else the input gets `/name `.
+   */
+  private commandRow(name: string): void {
+    if (name === 'create') { this.createOpen(false); return; }
+    const usage = CMD_HELP.find(([n]) => n === name)?.[3] ?? '';
+    const args = usage.split(/\s+/).slice(1);
+    const atOnce = args.every((a) => a.startsWith('['));
+    if (!atOnce && /^[<[]?msg-id[>\]]?$/.test(args[0] ?? '')) { this.runLine(`/${name}`); return; }
+    if (!atOnce && this.pickListOpen(name)) return;
+    if (atOnce) this.runLine(`/${name}`); else this.fillInput(`/${name} `);
+  }
+
+  /** LIVECHAT voice-channel-ux.ts cycleRenderMode: ascii, color, halfblock, braille; a local choice for the webcam tiles. */
+  renderMode: 'ascii' | 'color' | 'halfblock' | 'braille' = 'halfblock';
+  private cycleRenderMode(): void {
+    const cycle = ['ascii', 'color', 'halfblock', 'braille'] as const;
+    this.renderMode = cycle[(cycle.indexOf(this.renderMode) + 1) % cycle.length];
+    this.systemLine(`Video render mode: ${this.renderMode}`);
+  }
+
+  /** LIVECHAT context-menus.ts stream menu (a video tile): the grid calls this with the tile's user. */
+  streamMenu(user: string, row: number, col: number): void {
+    this.popupOpen(['Focus (Fullscreen)', 'Hide Stream', 'Mute Audio', '---', 'View Profile', 'Send Message'], row, col, { user });
   }
 
   /**
