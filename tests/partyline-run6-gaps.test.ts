@@ -200,7 +200,7 @@ describe('Partyline telnet run 6 gaps (LIVECHAT parity)', () => {
   });
   it('G11: creating a channel whose name exists says so, not "Already sent."', () => {
     send('/create #Random --type voice\r');
-    expect(screen.model.lines[screen.model.lines.length - 1].text).toBe('a room with that name exists');
+    expect(screen.model.lines[screen.model.lines.length - 1].text).toBe('a room named "Random" exists');
   });
   it('G10: /customemoji add and remove: non-sysop refused as livechat.c, sysop gets no confirmation line', () => {
     send('/customemoji add sixgap o/ o/\r');

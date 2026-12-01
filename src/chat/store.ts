@@ -120,7 +120,8 @@ export function createRoom(db: Database.Database, ctx: ChatCtx, b: Body): Create
     throw new SurfaceError('forbidden', 403, 'you may not create private rooms');
   }
   const key = name.toLowerCase();
-  if (db.prepare('SELECT 1 FROM chat_rooms WHERE name_key = ?').get(key)) throw new SurfaceError('conflict', 409, 'a room with that name exists');
+  const clash = db.prepare('SELECT name FROM chat_rooms WHERE name_key = ?').get(key) as { name: string } | undefined;
+  if (clash) throw new SurfaceError('conflict', 409, `a room named "${clash.name}" exists`); // name the room: case-insensitive, so "voice" hits "Voice"
   const id = newId('room');
   db.prepare('INSERT INTO chat_rooms (id, name, name_key, owner_board, owner_user, topic, visibility, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
     id, name, key, ctx.boardId, ctx.user, topic, vis, kind, nowSec()
@@ -920,7 +921,8 @@ export function renameRoom(db: Database.Database, ctx: ChatCtx, id: string, b: B
   requireMod(db, room, ctx, 'topic');
   const name = roomNameOf(b);
   const key = name.toLowerCase();
-  if (db.prepare('SELECT 1 FROM chat_rooms WHERE name_key = ? AND id <> ?').get(key, id)) throw new SurfaceError('conflict', 409, 'a room with that name exists');
+  const clash = db.prepare('SELECT name FROM chat_rooms WHERE name_key = ? AND id <> ?').get(key, id) as { name: string } | undefined;
+  if (clash) throw new SurfaceError('conflict', 409, `a room named "${clash.name}" exists`);
   db.prepare('UPDATE chat_rooms SET name = ?, name_key = ? WHERE id = ?').run(name, key, id);
   emitEvent(db, { type: 'room_renamed', roomId: id, user: ctx.user || 'admin', text: name });
 }

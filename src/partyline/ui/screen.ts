@@ -605,18 +605,19 @@ export class HubScreen implements PartylineScreen {
   fillSidebar(): void {
     const m = this.model;
     const data = this.tryRun(false, (db, ctx) => ({
-      rooms: listMemberships(db, ctx),
+      // LIVECHAT room:list: the sidebar lists every room the caller can see, joined or not; unread comes from memberships.
+      all: listRooms(db, ctx),
+      unread: new Map(listMemberships(db, ctx).map((r) => [r.roomId, r.unread])),
       users: this.roomId !== '' ? roomMembers(db, ctx, this.roomId) : [],
       dms: dmThreads(db, ctx),
-      voice: listRooms(db, ctx).filter((r) => r.kind === 'voice'),
     }));
     if (!data) return;
     const sel = m.side[m.sideSel];
     const selKey = sel !== undefined ? `${sel.kind}:${sel.label}` : '';
     const side = [newSide(SIDE_HEAD, false, 'TEXT CHANNELS')];
     // LIVECHAT Pin Channel: pinned channels list first, in their joined order.
-    const voiceIds = new Set(data.voice.map((r) => r.id));
-    const text = data.rooms.filter((r) => !voiceIds.has(r.roomId)); // sidebar-items-builder.ts: voice rooms list under VOICE CHANNELS only
+    const voice = data.all.filter((r) => r.kind === 'voice');
+    const text = data.all.filter((r) => r.kind !== 'voice').map((r) => ({ roomId: r.id, name: r.name, unread: data.unread.get(r.id) ?? 0 })); // sidebar-items-builder.ts: voice rooms list under VOICE CHANNELS only
     const rooms = [...text.filter((r) => this.pinned.has(r.roomId)), ...text.filter((r) => !this.pinned.has(r.roomId))];
     for (const r of rooms) {
       const it = newSide(SIDE_ROOM, r.roomId === this.roomId, r.name.slice(0, 36));
@@ -635,10 +636,10 @@ export class HubScreen implements PartylineScreen {
         side.push(u2);
       }
     }
-    // LIVECHAT voice-availability.ts: the VOICE CHANNELS section shows only to callers whose link carries media.
-    if (this.info.hello.media && data.voice.length > 0) {
+    // Sysop rule: the default Voice channel is always listed, so a telnet caller sees it exists; joining without media says so.
+    if (voice.length > 0) {
       side.push(newSide(SIDE_HEAD, false, 'VOICE CHANNELS'));
-      for (const r of data.voice) {
+      for (const r of voice) {
         const it = newSide(SIDE_ROOM, this.av.call === r.id, r.name.slice(0, 36));
         it.id = r.id;
         it.voice = true;
