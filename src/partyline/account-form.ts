@@ -31,6 +31,7 @@ export const isNeedsAccount = (r: BoardSessionReply): r is NeedsAccountReply => 
 
 export const FORM_TEXT = {
   title: 'Partyline needs a Partyline account for you. One account works on every board.',
+  notBoardLogin: 'Your login on this board is not a Partyline account. New here? Press R.',
   choose: '[R] Register a new account   [L] Link an account you already have   [Q] Quit',
   handleTaken: 'That handle is taken. Pick another handle.',
   emailTaken: 'That email is already used by another account.',
@@ -38,7 +39,7 @@ export const FORM_TEXT = {
   badPassword: 'A password is 8-128 characters.',
   badEmail: 'That is not an email address Partyline can use.',
   mismatch: 'The passwords do not match. Type them again.',
-  wrongPassword: 'Wrong handle or password. Try again, or Esc to go back.',
+  wrongPassword: 'Wrong Partyline handle or password. No Partyline account yet? Esc, then R.',
   failed: 'Partyline could not save the account. Try again in a moment.',
 } as const;
 
@@ -196,7 +197,7 @@ export class AccountForm implements PartylineScreen {
   }
 
   render(): Buffer {
-    const lines = ['', ` ${FORM_TEXT.title}`, ''];
+    const lines = ['', ` ${FORM_TEXT.title}`, ` ${FORM_TEXT.notBoardLogin}`, ''];
     if (this.mode === 'choose') {
       const h = this.info.reply.prefill.handle;
       if (h) lines.push(this.info.reply.handle_free ? ` The handle ${h} is free.` : ` The handle ${h} is taken: link it if it is yours, or register another.`, '');

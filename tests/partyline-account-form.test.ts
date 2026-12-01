@@ -167,7 +167,9 @@ describe('PLP login without an account link', () => {
       sock.write(encodeFrame('A', authMac(plpKeyOf(fx.boardKey.split('.').slice(1).join('.')), nonce, fx.boardId, 'spot')));
       expect(parseKv((await next('W')).payload).get('resume')).toBe('');
       expect(accounts.open).toHaveBeenCalledWith(expect.anything(), fx.boardId, { bbs_user: 'spot', prefill: { handle: 'spot', realname: 'Johan', location: 'Sweden', email: undefined }, sysop: false, client: 'test/1' });
-      expect(await screenText()).toContain(FORM_TEXT.title);
+      const first = await screenText();
+      expect(first).toContain(FORM_TEXT.title);
+      expect(first).toContain(FORM_TEXT.notBoardLogin);
       expect(screens).toHaveLength(0);
       sock.write(encodeFrame('K', 'l\rpartyon\r'));
       let shown = '';
