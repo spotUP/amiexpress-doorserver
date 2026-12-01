@@ -87,6 +87,19 @@ export function ensureDefaultRoom(db: Database.Database): string {
   return id;
 }
 
+/** LIVECHAT always offered a "Voice" channel (sidebar-items-builder.ts VOICE CHANNELS): seed one so a fresh hub has a call to join. */
+export function ensureDefaultVoiceRoom(db: Database.Database): string {
+  const row = db.prepare("SELECT id FROM chat_rooms WHERE name_key = ? AND kind = 'voice' AND deleted_at IS NULL").get('voice') as { id: string } | undefined;
+  if (row) return row.id;
+  if (db.prepare('SELECT 1 FROM chat_rooms WHERE name_key = ? AND deleted_at IS NULL').get('voice')) return ''; // a text room already owns the name
+  const id = newId('room');
+  db.prepare('INSERT INTO chat_rooms (id, name, name_key, owner_board, owner_user, topic, visibility, kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id, 'Voice', 'voice', 'doorserver', 'system@DOORSERVER', 'Voice call for every board', 'public', 'voice', nowSec()
+  );
+  emitEvent(db, { type: 'room_created', roomId: id, user: 'system@DOORSERVER', text: 'Voice' });
+  return id;
+}
+
 /** The validated room name from a create or rename body. */
 function roomNameOf(b: Body): string {
   const name = str(b, 'name', CHAT_LIMITS.roomNameMax).trim();

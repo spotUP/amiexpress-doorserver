@@ -100,7 +100,7 @@ export interface Line {
   id: string; number: number; tone: number; bodyTone: number; pb: boolean; edited: boolean; react: React[];
 }
 export interface Side {
-  kind: number; label: string; shown: string; note: string; joined: boolean; open: boolean; art: boolean;
+  kind: number; label: string; shown: string; note: string; joined: boolean; open: boolean; art: boolean; voice?: boolean;
   unread: number; status: number;
   /** The room a SIDE_ROOM row stands for (a click joins it). */
   id?: string;

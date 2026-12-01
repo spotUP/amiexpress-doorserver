@@ -85,7 +85,7 @@ function drawSideItem(c: Cells, m: Model, it: Side, row: number, col: number, wi
   if (it.kind === SIDE_HEAD) buf = '  \x01\xCC\x02' + it.label.slice(0, 38);
   else if (it.kind === SIDE_ROOM)
     buf = mark + '\x01' + String.fromCharCode(it.joined ? p.ink : it.unread > 0 ? p.ok : p.dim) + (it.open ? 'v' : '>') + ' '
-      + (it.art ? '[A]' : '#') + ' ' + it.label.slice(0, 36) + (it.unread ? ` (${it.unread})` : '');
+      + (it.voice ? '[V]' : it.art ? '[A]' : '#') + ' ' + it.label.slice(0, 36) + (it.unread ? ` (${it.unread})` : '');
   else if (it.kind === SIDE_USER)
     buf = mark + '  \x01' + String.fromCharCode(it.status === 0 ? 2 : 1) + 'O\x04 '
       + (it.note !== '' ? it.label.slice(0, 20) + ': ' + it.note.slice(0, 14) : it.label.slice(0, 38));

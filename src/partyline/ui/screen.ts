@@ -600,13 +600,16 @@ export class HubScreen implements PartylineScreen {
       rooms: listMemberships(db, ctx),
       users: this.roomId !== '' ? roomMembers(db, ctx, this.roomId) : [],
       dms: dmThreads(db, ctx),
+      voice: listRooms(db, ctx).filter((r) => r.kind === 'voice'),
     }));
     if (!data) return;
     const sel = m.side[m.sideSel];
     const selKey = sel !== undefined ? `${sel.kind}:${sel.label}` : '';
     const side = [newSide(SIDE_HEAD, false, 'TEXT CHANNELS')];
     // LIVECHAT Pin Channel: pinned channels list first, in their joined order.
-    const rooms = [...data.rooms.filter((r) => this.pinned.has(r.roomId)), ...data.rooms.filter((r) => !this.pinned.has(r.roomId))];
+    const voiceIds = new Set(data.voice.map((r) => r.id));
+    const text = data.rooms.filter((r) => !voiceIds.has(r.roomId)); // sidebar-items-builder.ts: voice rooms list under VOICE CHANNELS only
+    const rooms = [...text.filter((r) => this.pinned.has(r.roomId)), ...text.filter((r) => !this.pinned.has(r.roomId))];
     for (const r of rooms) {
       const it = newSide(SIDE_ROOM, r.roomId === this.roomId, r.name.slice(0, 36));
       it.id = r.roomId;
@@ -622,6 +625,16 @@ export class HubScreen implements PartylineScreen {
         u2.note = (u.statusText ?? '').slice(0, 14);
         u2.status = u.status === 'online' && u.active ? 0 : 1; // LIVECHAT: a green O only when online and active, else red
         side.push(u2);
+      }
+    }
+    // LIVECHAT voice-availability.ts: the VOICE CHANNELS section shows only to callers whose link carries media.
+    if (this.info.hello.media && data.voice.length > 0) {
+      side.push(newSide(SIDE_HEAD, false, 'VOICE CHANNELS'));
+      for (const r of data.voice) {
+        const it = newSide(SIDE_ROOM, this.av.call === r.id, r.name.slice(0, 36));
+        it.id = r.id;
+        it.voice = true;
+        side.push(it);
       }
     }
     if (data.dms.length > 0) {
@@ -1561,7 +1574,9 @@ export class HubScreen implements PartylineScreen {
   /** LIVECHAT: a click (or a wheel step) on a channel row switches to that channel. */
   private sideJoin(pick = true): void {
     const it = this.model.side[this.model.sideSel];
-    if (it?.kind === SIDE_ROOM && it.id !== undefined && (it.id !== this.roomId || this.dmThread !== '')) this.joinRoom(it.id);
+    // LIVECHAT server.ts voice row select: join the call (as /voice join), never switch the text channel.
+    if (pick && it?.voice && it.id !== undefined) this.av.command('voice', 'join ' + it.id);
+    else if (it?.kind === SIDE_ROOM && !it.voice && it.id !== undefined && (it.id !== this.roomId || this.dmThread !== '')) this.joinRoom(it.id);
     // livechat.c side_pick: a DM row opens its thread (a wheel step only moves, as side_move)
     else if (pick && it?.kind === SIDE_DM && it.id !== undefined) { this.openDm(it.id, it.label); this.model.focus = FOCUS_INPUT; }
   }
