@@ -156,15 +156,6 @@ relayed `/bbs-events` login, logout, upload, download and system notice is also
 posted to `#<channel>/status` as the user `status@<BOARDID>`, worded
 `<user> has logged in (Node <n>)`, `<user> has logged off`,
 `<user> uploaded "<file>" to <conference>`, `<user> downloaded "<file>" from <conference>`
-(the to/from part only when a conference name was sent) and the notice text.
-Other event types and Guest activity post nothing there.
-
-Every board owns two public rooms, created at registration and at hub start:
-`#<channel>` and `#<channel>/status` (channel defaults to the board id). Each
-relayed `/bbs-events` login, logout, upload, download and system notice is also
-posted to `#<channel>/status` as the user `status@<BOARDID>`, worded
-`<user> has logged in (Node <n>)`, `<user> has logged off`,
-`<user> uploaded "<file>" to <conference>`, `<user> downloaded "<file>" from <conference>`
 (the ` to`/` from` part only when a conference name was sent) and the notice
 text. Other event types and Guest activity post nothing there.
 

@@ -65,7 +65,8 @@ describe('chat surface', () => {
     const r = await api('get', '/rooms', sid);
     expect(r.status).toBe(200);
     const names = (r.body as { name: string }[]).map((x) => x.name);
-    expect(names).toEqual([CHAT_DEFAULT_ROOM_KEY, 'amiga', 'zeta']);
+    // The board's own #<channel> and #<channel>/status rooms are public and listed too.
+    expect(names).toEqual([CHAT_DEFAULT_ROOM_KEY, '#uprough', '#uprough/status', 'amiga', 'zeta']);
   });
 
   it('delivers a direct message to the peer thread list', async () => {
