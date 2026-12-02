@@ -34,7 +34,8 @@ for (const [menu, names] of [
   ['Users', 'who whois away back status nick ignore unignore op ban unban kick mute unmute'],
   ['Media', 'react unreact reactions thumbsup love emoji emojis customemoji draw files upload view'],
   ['View', 'settings sounds compact timestamps discord clear'],
-  ['Voice', 'mic voice deafen undeafen'],
+  ['Voice', 'mic voice'],
+  ['', 'deafen undeafen'], // in no menu: the one Deafen checkbox row runs whichever applies
 ]) for (const n of names.split(' ')) COMMAND_MENU[n] = menu;
 /** LIVECHAT commandLabel: the description's first sentence, a parenthesis dropped when too wide, then cut at a word. */
 export function commandLabel(description: string): string {
@@ -62,8 +63,13 @@ export const MENU_ITEMS: ReadonlyArray<readonly string[]> = [
   ['Search (Ctrl+F)', 'Pins (F7)', 'Threads', ...commandRows('Message')],
   ['Emoji (F4)', 'Files (F6)', ...commandRows('Media')],
   ['Settings (Ctrl+S)', 'Theme', 'Toggle Sidebar (F2)', 'Clear Chat', ...commandRows('View')],
-  ['Cycle Render Mode (r)', 'Video Focus / Grid', ...commandRows('Voice')],
+  ['Cycle Render Mode (r)', 'Video Focus / Grid', 'Deafen', ...commandRows('Voice')],
 ];
+/** Sysop 2026-12-02: an on/off row reads "[X] Sidebar (F2)" / "[ ] Deafen"; "Toggle " drops, the key hint stays. */
+export function checkRow(label: string, on: boolean): string {
+  const t = label.replace(/^Toggle /, '');
+  return `[${on ? 'X' : ' '}] ${t[0].toUpperCase()}${t.slice(1)}`;
+}
 
 export class DrawState {
   hits = new Hits();
@@ -264,7 +270,8 @@ function drawInput(c: Cells, m: Model, d: DrawState): { cr: number; cc: number }
 }
 
 /** lc_draw: menubar, sidebar, chat pane, input, status bar, open menu, then the overlays in the C order. */
-export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState): { cr: number; cc: number } {
+/** check(row): an on/off row's live state, undefined for a plain row (the screen reads it from its own state). */
+export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?: (row: string) => boolean | undefined): { cr: number; cc: number } {
   const p = m.pal, W = c.cols, H = c.rows, { side, chat } = m.panes();
   d.hits.reset();
   d.covers.length = 0;
@@ -280,7 +287,8 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState): { cr: 
   c.bar(H - 1, 0, W, `@${m.handle.slice(0, 30)} | Node ${m.node} | ${roomTag(m.room, 40)} | [L] [*] | F1:Help F4:Emoji`, p.ink, DEFAULT, 0);
   if (m.menu >= 0) {
     c.pen(p.ink, DEFAULT, 0);
-    const mw = c.menu(1, MENU_COL[m.menu] - 1, MENU_ITEMS[m.menu], m.menuSel, p.accent, p.ink, p.accent);
+    const rows = MENU_ITEMS[m.menu].map((r) => { const on = check?.(r); return on === undefined ? r : checkRow(r, on); });
+    const mw = c.menu(1, MENU_COL[m.menu] - 1, rows, m.menuSel, p.accent, p.ink, p.accent);
     d.hits.add(HIT_DROPDOWN, 2, MENU_COL[m.menu], MENU_ITEMS[m.menu].length, mw - 2);
     cover(d, 1, MENU_COL[m.menu] - 1, MENU_ITEMS[m.menu].length + 2, mw);
   }

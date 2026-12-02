@@ -1488,6 +1488,18 @@ export class HubScreen implements PartylineScreen {
     }
   }
 
+  /** The live state behind a menu checkbox row (draw.ts checkRow); undefined for a plain row. */
+  private menuChecked(label: string): boolean | undefined {
+    if (label === 'Toggle Sidebar (F2)') return !this.model.sidebarHidden;
+    if (label === 'Deafen') return this.av.deaf;
+    switch (MENU_COMMAND.get(label)) {
+      case 'sounds': return this.prefs.sounds;
+      case 'compact': return this.model.compact;
+      case 'timestamps': return this.model.timestamps;
+      default: return undefined;
+    }
+  }
+
   /** The menu bar's items and their function keys (LIVECHAT menu-bar.ts handlers). */
   private menuAction(label: string): void {
     const o = this.over, cmd = MENU_COMMAND.get(label);
@@ -1514,6 +1526,7 @@ export class HubScreen implements PartylineScreen {
       case 'Threads': this.runLine('/threads'); return;
       case 'Settings': this.runLine('/settings'); return;
       case 'Theme': this.runLine('/theme'); return;
+      case 'Deafen': this.runLine(this.av.deaf ? '/undeafen' : '/deafen'); return;
       case 'Clear Chat': this.runLine('/clear'); return;
       case 'About': this.runLine('/about'); return;
       case 'Quit': this.key(17); return;
@@ -1775,7 +1788,7 @@ export class HubScreen implements PartylineScreen {
     // The Voice menu shows only in a call: leaving voice closes it if it is open.
     if (this.model.inCall !== (this.av.call !== '')) { this.model.inCall = !this.model.inCall; if (!this.model.inCall && this.model.menu >= menuCount(false)) { this.model.menu = -1; this.model.focus = FOCUS_INPUT; } }
     const onCanvas = this.canvas.on && this.over.modal === MODAL_NONE; // lc_draw: the canvas instead of the chat while drawing
-    const { cr, cc } = onCanvas ? this.canvas.render(this.cells, this.drawState) : draw(this.cells, this.model, this.drawState, this.over);
+    const { cr, cc } = onCanvas ? this.canvas.render(this.cells, this.drawState) : draw(this.cells, this.model, this.drawState, this.over, (r) => this.menuChecked(r));
     // shortcut: halfblock and braille glyphs are not latin1, so a latin1 caller sees coloured ASCII; upgrade if a latin1 glyph set is wanted.
     if (!onCanvas) this.av.paint(this.cells, this.drawState, this.utf8 || this.renderMode === 'ascii' ? this.renderMode : 'color'); // LIVECHAT video-grid.ts, over the chat body
     // A full frame (first paint, resize, redraw) re-arms SGR mouse reports; input() parses them. ?1002h adds drag motion (the input selection).

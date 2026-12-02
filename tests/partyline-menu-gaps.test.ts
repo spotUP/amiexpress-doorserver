@@ -10,7 +10,7 @@ import { createSession, _stopChatSweepersForTests } from '../src/chat/sessions';
 import * as store from '../src/chat/store';
 import { chatScreen } from '../src/partyline/ui/screen';
 import { FOCUS_SIDEBAR, SIDE_USER, newSide } from '../src/partyline/ui/model';
-import { MENU_COMMAND, MENU_ITEMS, MENU_LABELS, commandLabel } from '../src/partyline/ui/draw';
+import { MENU_COMMAND, MENU_ITEMS, MENU_LABELS, checkRow, commandLabel } from '../src/partyline/ui/draw';
 import type { HubScreen } from '../src/partyline/ui/screen';
 import type { ScreenInfo } from '../src/partyline/session';
 
@@ -39,7 +39,9 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
     expect(MENU_LABELS).toEqual(['Chat', 'Users', 'Message', 'Media', 'View', 'Voice']);
     expect(MENU_ITEMS[1]).toContain(commandLabel('List users in channel'));
     expect(MENU_ITEMS[1]).not.toContain('---');
-    const voice = ['Cycle Render Mode (r)', 'Video Focus / Grid', ...['mic', 'voice', 'deafen', 'undeafen'].map((n) => [...MENU_COMMAND].find(([, c]) => c === n)![0])];
+    const voice = ['Cycle Render Mode (r)', 'Video Focus / Grid', 'Deafen', ...['mic', 'voice'].map((n) => [...MENU_COMMAND].find(([, c]) => c === n)![0])];
+    expect([...MENU_COMMAND.values()]).not.toEqual(expect.arrayContaining(['deafen'])); // one Deafen row, not a deafen/undeafen pair
+    expect([...MENU_COMMAND.values()]).not.toContain('undeafen');
     expect(MENU_ITEMS[5]).toEqual(expect.arrayContaining(voice));
     for (const r of voice) expect(MENU_ITEMS.filter((it) => it.includes(r))).toHaveLength(1); // each row lives once
     for (const m of [0, 2, 3, 4]) expect(MENU_ITEMS[m]).toContain('---');
@@ -87,6 +89,23 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
     inner().av.call = ''; screen.render(false); // leaves voice with the menu open
     expect(screen.model.menu).toBe(-1);
     expect(menus()).toBe(5);
+  });
+
+  it('on/off rows are one checkbox row showing live state; picking one flips it (sysop 2026-12-02)', () => {
+    const checked = (r: string): boolean | undefined => (screen as unknown as { menuChecked(l: string): boolean | undefined }).menuChecked(r);
+    const shown = (): string => { const o = screen.render(true); return Buffer.isBuffer(o) ? o.toString('latin1') : JSON.stringify(o); };
+    expect(checkRow('Toggle Sidebar (F2)', true)).toBe('[X] Sidebar (F2)');
+    expect(checkRow('Deafen', false)).toBe('[ ] Deafen');
+    send('\t'); send('\t'); for (let i = 0; i < 4; i++) send('\x1b[C'); // View
+    expect(shown()).toContain('[X] Sidebar (F2)');
+    const ts = MENU_ITEMS[4].find((r) => MENU_COMMAND.get(r) === 'timestamps')!;
+    const was = checked(ts)!;
+    expect(shown()).toContain(checkRow(ts, was));
+    inner().menuAction(ts);
+    expect(checked(ts)).toBe(!was);
+    expect(checked('Deafen')).toBe(false);
+    inner().menuAction('Deafen'); expect(last()).toBe('Deafened - cannot hear others'); expect(checked('Deafen')).toBe(true);
+    inner().menuAction('Deafen'); expect(last()).toBe('Undeafened - can hear others'); expect(checked('Deafen')).toBe(false);
   });
 
   it('the stream menu has LIVECHAT items and View Profile opens the profile of the tile user', () => {
