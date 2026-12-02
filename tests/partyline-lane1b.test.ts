@@ -14,6 +14,8 @@ import type { EventRec } from '../src/chat/events';
 import { chatScreen } from '../src/partyline/ui/screen';
 import { ACTIVITY_LINE, EVENT, NOTE, SIDE_ROOM, SIDE_USER } from '../src/partyline/ui/model';
 import type { HubScreen } from '../src/partyline/ui/screen';
+import { cellCh, cellFg } from '../src/partyline/ui/cells';
+import { HIT_USTRIP } from '../src/partyline/ui/draw';
 import type { ScreenInfo } from '../src/partyline/session';
 
 describe('hub screen lane 1b: LIVECHAT live events, presence and channel menu', () => {
@@ -95,7 +97,7 @@ describe('hub screen lane 1b: LIVECHAT live events, presence and channel menu', 
   });
 
   it('the user dot is green only for an online, active member (LIVECHAT red O)', () => {
-    const row = { sysop: false, op: false, statusText: '', lastActive: 0 };
+    const row = { sysop: false, op: false, statusText: '', lastActive: 0, online: true };
     jest.spyOn(store, 'roomMembers').mockReturnValue([
       { ...row, user: 'ann', status: 'online', active: true },
       { ...row, user: 'cid', status: 'online', active: false },
@@ -104,6 +106,33 @@ describe('hub screen lane 1b: LIVECHAT live events, presence and channel menu', 
     (screen as unknown as { fillSidebar(): void }).fillSidebar();
     const dot = (n: string): number | undefined => screen.model.side.find((s) => s.kind === SIDE_USER && s.label.startsWith(n))?.status;
     expect([dot('ann'), dot('cid'), dot('dee')]).toEqual([0, 1, 1]);
+  });
+
+  it('users who are not online list after the online ones, keep their order, and paint grey (sysop 2026-12-02)', () => {
+    const row = { sysop: false, op: false, statusText: '', lastActive: 0, status: 'online', active: true };
+    jest.spyOn(store, 'roomMembers').mockReturnValue([
+      { ...row, user: 'ann', online: false },
+      { ...row, user: 'cid', online: true },
+      { ...row, user: 'dee', online: false },
+      { ...row, user: 'eve', online: true },
+    ]);
+    (screen as unknown as { fillSidebar(): void }).fillSidebar();
+    const users = screen.model.side.filter((s) => s.kind === SIDE_USER);
+    expect(users.map((s) => `${s.label}:${s.status}`)).toEqual(['cid:0', 'eve:0', 'ann:2', 'dee:2']);
+    screen.model.sideHover = screen.model.side.indexOf(users[2]);
+    screen.render(true);
+    const cols = screen.cells.cols, back = screen.cells.back;
+    const nickFg = (n: string): number => {
+      for (let r = 0; r < screen.cells.rows; r++) {
+        const t = Array.from(back.slice(r * cols, r * cols + cols), (w) => String.fromCharCode(cellCh(w) || 32)).join('');
+        const k = t.indexOf(`O ${n}`);
+        if (k >= 0) return cellFg(back[r * cols + k + 2]);
+      }
+      return -1;
+    };
+    expect(nickFg('ann')).toBe(screen.model.pal.dim);
+    expect(nickFg('cid')).toBe(screen.model.pal.ink);
+    expect(screen.drawState.hits.r.some((h) => h.id === HIT_USTRIP)).toBe(true); // the hover strip still shows on a grey row
   });
 
   it('Block ignores the user, Info names the channel, Expand/Collapse and Pin Channel change the sidebar', () => {

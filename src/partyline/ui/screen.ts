@@ -629,11 +629,12 @@ export class HubScreen implements PartylineScreen {
       // LIVECHAT sidebar-items-builder: the members sit inline under the active channel while it is expanded.
       if (r.roomId !== this.roomId || !it.open) continue;
       const bots = this.bots();
-      for (const u of data.users) {
+      // Sysop 2026-12-02: users who are not online list last (stable, so each group keeps its order) and grey.
+      for (const u of [...data.users.filter((x) => x.online), ...data.users.filter((x) => !x.online)]) {
         const u2 = newSide(SIDE_USER, false, ((bots.has(u.user) ? BOT_PREFIX : '') + u.user.split('@')[0]).slice(0, 38));
         u2.id = u.user; // the full handle: two boards can share a nick
         u2.note = (u.statusText ?? '').slice(0, 14);
-        u2.status = u.status === 'online' && u.active ? 0 : 1; // LIVECHAT: a green O only when online and active, else red
+        u2.status = !u.online ? 2 : u.status === 'online' && u.active ? 0 : 1; // LIVECHAT: a green O only when online and active, else red
         side.push(u2);
       }
     }

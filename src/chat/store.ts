@@ -243,7 +243,7 @@ function touchActivity(db: Database.Database, user: string): void {
   db.prepare('UPDATE chat_memberships SET last_active = ? WHERE user = ?').run(nowSec(), user);
 }
 
-export function roomMembers(db: Database.Database, ctx: ChatCtx, id: string): { user: string; sysop: boolean; op: boolean; status: string; statusText: string; active: boolean; lastActive: number }[] {
+export function roomMembers(db: Database.Database, ctx: ChatCtx, id: string): { user: string; sysop: boolean; op: boolean; status: string; statusText: string; active: boolean; lastActive: number; online: boolean }[] {
   const room = getRoom(db, id);
   if (room.visibility === 'private' && !ctx.admin && !isMember(db, id, ctx.user)) throw new SurfaceError('not_member', 403, 'join the room first');
   const rows = db
@@ -272,6 +272,7 @@ export function roomMembers(db: Database.Database, ctx: ChatCtx, id: string): { 
       ...(pres.get(r.user.toLowerCase()) ?? { status: connected ? 'online' : 'away', statusText: '' }),
       active: connected && lastActive > 0 && now - lastActive <= windowSec,
       lastActive,
+      online: connected, // a session on the board; a stored presence status says nothing about that
     };
   });
 }

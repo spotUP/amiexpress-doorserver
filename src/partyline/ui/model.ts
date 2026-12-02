@@ -101,6 +101,7 @@ export interface Line {
 }
 export interface Side {
   kind: number; label: string; shown: string; note: string; joined: boolean; open: boolean; art: boolean; voice?: boolean;
+  /** SIDE_USER: 0 online and active (green O), 1 online (red O), 2 not online (red O, grey nick). */
   unread: number; status: number;
   /** The room a SIDE_ROOM row stands for (a click joins it). */
   id?: string;
