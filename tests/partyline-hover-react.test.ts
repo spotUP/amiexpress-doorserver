@@ -29,7 +29,7 @@ describe('Partyline hover reactions', () => {
     const hello = { cols: 100, rows: 25, mouse: true, charset: 'latin1' } as unknown as ScreenInfo['hello'];
     screen = chatScreen(fx.ach, chat)({ sid, user: ctx().user, boardId: fx.boardId, hello, markDirty: () => undefined, quit: () => undefined }) as HubScreen;
     screen.render(true);
-    const id = withAchievementsDb(fx.ach, (db) => postMessage(db, resolveSession(db, chat, sid, fx.boardId), screen.roomId, { text: 'hover me' }).id);
+    const id = withAchievementsDb(fx.ach, (db) => postMessage(db, resolveSession(db, chat, sid, fx.boardId), screen.roomId, { content: 'hover me', clientId: 'h1' }).id);
     screen.model.lines.push({ ...newLine(LIVE, '12:00', 'bob', 'hover me'), number: 7, id });
     screen.model.linesChanged();
     screen.render(true);

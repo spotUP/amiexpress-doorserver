@@ -13,35 +13,41 @@ import { chatScreen } from '../src/partyline/ui/screen';
 import { cellCh } from '../src/partyline/ui/cells';
 import { newSide, SIDE_USER, PANE_SIDEBAR, FOCUS_SIDEBAR } from '../src/partyline/ui/model';
 import { HIT_USTRIP, MENU_ITEMS } from '../src/partyline/ui/draw';
+import { K_ENTER } from '../src/partyline/ui/keys';
 import type { HubScreen } from '../src/partyline/ui/screen';
 import type { ScreenInfo } from '../src/partyline/session';
 
 type Inner = { userStripNow(): void; userActions(u: string): { strip: string[]; rest: string[]; all: string[] }; runLine(l: string): void; sideKey(k: number): boolean };
 
 describe('Partyline sidebar user strip', () => {
-  let fx: AchievementsFixture;
-  let screen: HubScreen;
+  let fx: AchievementsFixture | undefined;
+  let screen: HubScreen | undefined;
   const chat = loadChatConfig();
-  const open = (sysop: boolean, cols: number): void => {
-    fx = makeAchievementsFixture();
-    const sid = withAchievementsDb(fx.ach, (db) => createSession(db, chat, fx.boardId, { handle: 'bob', sysop, client: 'test' }).sid);
-    const ctx = (): ReturnType<typeof resolveSession> => withAchievementsDb(fx.ach, (db) => resolveSession(db, chat, sid, fx.boardId));
-    withAchievementsDb(fx.ach, (db) => createRoom(db, ctx(), { name: 'Lobby' }));
+  const open = (sysop: boolean, cols: number): HubScreen => {
+    const f = makeAchievementsFixture(); fx = f;
+    const sid = withAchievementsDb(f.ach, (db) => createSession(db, chat, f.boardId, { handle: 'bob', sysop, client: 'test' }).sid);
+    const ctx = (): ReturnType<typeof resolveSession> => withAchievementsDb(f.ach, (db) => resolveSession(db, chat, sid, f.boardId));
+    // carol owns the room: its owner may moderate it, so bob would not be a plain user in a room he made
+    const owner = withAchievementsDb(f.ach, (db) => createSession(db, chat, f.boardId, { handle: 'carol', sysop: false, client: 'test' }).sid);
+    withAchievementsDb(f.ach, (db) => createRoom(db, resolveSession(db, chat, owner, f.boardId), { name: 'Lobby' }));
     const hello = { cols, rows: 25, mouse: true, charset: 'latin1' } as unknown as ScreenInfo['hello'];
-    screen = chatScreen(fx.ach, chat)({ sid, user: ctx().user, boardId: fx.boardId, hello, markDirty: () => undefined, quit: () => undefined }) as HubScreen;
-    screen.render(true);
+    const s = chatScreen(f.ach, chat)({ sid, user: ctx().user, boardId: f.boardId, hello, markDirty: () => undefined, quit: () => undefined }) as HubScreen;
+    screen = s;
+    s.render(true);
     const a = newSide(SIDE_USER, false, 'alice'); a.id = 'alice@UPROUGH';
-    screen.model.side = [a]; screen.model.sideSel = 0;
+    s.model.side = [a]; s.model.sideSel = 0;
+    return s;
   };
-  afterEach(() => { screen.close(); _stopChatSweepersForTests(); fx.cleanup(); jest.restoreAllMocks(); });
-  const inner = (): Inner => screen as unknown as Inner;
-  const hit = (): { top: number; left: number } | undefined => screen.drawState.hits.r.find((h) => h.id === HIT_USTRIP);
-  const rowText = (row: number, cols: number): string => Array.from(screen.cells.back.slice(row * cols, row * cols + cols), (w) => String.fromCharCode(cellCh(w) || 32)).join('');
+  afterEach(() => { screen?.close(); screen = undefined; _stopChatSweepersForTests(); fx?.cleanup(); fx = undefined; jest.restoreAllMocks(); });
+  const scr = (): HubScreen => screen!;
+  const inner = (): Inner => scr() as unknown as Inner;
+  const hit = (): { top: number; left: number } | undefined => scr().drawState.hits.r.find((h) => h.id === HIT_USTRIP);
+  const rowText = (row: number, cols: number): string => Array.from(scr().cells.back.slice(row * cols, row * cols + cols), (w) => String.fromCharCode(cellCh(w) || 32)).join('');
   const click = (row: number, col: number): void => {
-    for (const e of ['M', 'm']) screen.input(Buffer.from(`\x1b[<0;${col + 1};${row + 1}${e}`, 'latin1'));
-    screen.render(false);
+    for (const e of ['M', 'm']) scr().input(Buffer.from(`\x1b[<0;${col + 1};${row + 1}${e}`, 'latin1'));
+    scr().render(false);
   };
-  const hover = (): void => { screen.model.sideHover = 0; screen.render(true); };
+  const hover = (): void => { scr().model.sideHover = 0; scr().render(true); };
 
   it('the Users menu holds no per-user rows the strip covers; typed commands stay', () => {
     expect(MENU_ITEMS[1].join('\n')).not.toMatch(/whois|ignore|mute|kick|ban a user/i);
@@ -54,12 +60,12 @@ describe('Partyline sidebar user strip', () => {
     expect(h).toBeDefined();
     expect(rowText(h!.top, 80)).toContain(' More ');
     click(h!.top, h!.left + 1);
-    expect(screen.model.popup?.items).toEqual(expect.arrayContaining(['Send Message', 'Mute User', 'Ignore', 'Block', 'Kick User', 'Ban User']));
+    expect(scr().model.popup?.items).toEqual(expect.arrayContaining(['Send Message', 'Mute User', 'Ignore', 'Block', 'Kick User', 'Ban User']));
   });
 
   it('a wide sidebar shows Msg, Mute, Ignore buttons; a click runs the typed command', () => {
     open(true, 120);
-    screen.model.maxPane = PANE_SIDEBAR;
+    scr().model.maxPane = PANE_SIDEBAR;
     hover();
     const h = hit()!;
     const text = rowText(h.top, 120);
@@ -79,10 +85,10 @@ describe('Partyline sidebar user strip', () => {
 
   it('keyboard: the picked row shows the strip, Enter opens the full list', () => {
     open(true, 80);
-    screen.model.focus = FOCUS_SIDEBAR;
-    screen.render(true);
+    scr().model.focus = FOCUS_SIDEBAR;
+    scr().render(true);
     expect(hit()).toBeDefined();
-    inner().sideKey(13);
-    expect(screen.model.popup?.items).toEqual(expect.arrayContaining(['View Profile', 'Send Message', 'Whois', 'Kick User']));
+    inner().sideKey(K_ENTER);
+    expect(scr().model.popup?.items).toEqual(expect.arrayContaining(['View Profile', 'Send Message', 'Whois', 'Kick User']));
   });
 });

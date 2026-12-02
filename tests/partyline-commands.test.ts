@@ -8,7 +8,7 @@ import { withAchievementsDb } from '../src/achievements/db';
 import { loadChatConfig } from '../src/chat/config';
 import { createSession, _stopChatSweepersForTests } from '../src/chat/sessions';
 import { emitEvent } from '../src/chat/events';
-import { createRoom, joinRoom, listIgnores, listMemberships, listRooms, postMessage } from '../src/chat/store';
+import { createRoom, ensureDefaultRoom, joinRoom, listIgnores, listMemberships, listRooms, postMessage } from '../src/chat/store';
 import { canonical } from '../src/partyline/commands';
 import { cellFg, cellBg, cellFlags, BG_DEFAULT } from '../src/partyline/ui/cells';
 import { chatScreen } from '../src/partyline/ui/screen';
@@ -70,8 +70,10 @@ describe('hub screen commands', () => {
   });
 
   it('join, me, topic usage, leave', () => {
-    type('/me waves'); expect(last()).toBe('Join a room first.');
+    // A fresh entry lands in the board's own #uprough (board-rooms.ts); with no other room /join has no pick list.
     type('/join'); expect(last()).toBe('Usage: /join room');
+    type('/leave'); expect(last()).toBe('Left #uprough');
+    type('/me waves'); expect(last()).toBe('Join a room first.');
     screen.run(true, (db, ctx) => createRoom(db, ctx, { name: 'general' }));
     type('/join #general');
     expect(screen.model.room).toBe('general');
@@ -97,7 +99,9 @@ describe('hub screen commands', () => {
   });
 
   it('moderation, invite, mode, motd, whois, msg, create, delete', () => {
-    type('/kick'); expect(last()).toBe('Error: Usage: /kick @user [reason]');
+    // A bare /kick opens the User pick list (LIVECHAT typedPickListCommand, screen.ts pickListOpen); a key closes it.
+    type('/kick'); expect(screen.model.popup?.title).toBe(' User '); screen.input(Buffer.from('x', 'latin1')); expect(screen.model.popup).toBeNull();
+    type('/kick @'); expect(last()).toBe('Error: Usage: /kick @user [reason]');
     type('/create #lounge'); expect(screen.model.room).toBe('lounge');
     type('/motd'); expect(last()).toBe('No MOTD set. Use /motd <text> to set, /motd --clear to clear.');
     type('/motd hello all'); type('/motd'); expect(last()).toBe('[MOTD] hello all');
@@ -190,7 +194,7 @@ describe('hub screen commands', () => {
     screen.input(Buffer.from('\x1b\x1b', 'latin1')); expect(screen.over.settings).toBe(false);
     type('first'); type('/clear-room'); expect(last()).toBe('Clear history requested for lab');
     type(`/whois @${screen.run(false, (_db, ctx) => ctx.user)}`); expect(screen.model.lines.some((l) => /^Board .*last seen \d\d:\d\d, idle \d+s$/.test(l.text))).toBe(true);
-    expect(last()).toBe('Shared rooms: #lab');
+    expect(last()).toBe('Shared rooms: #uprough, #lab');
   });
 
   it('mark-unread steps the read marker back; archive-room drops the channel (LIVECHAT menus)', () => {
@@ -390,7 +394,7 @@ describe('hub screen commands', () => {
   });
 
   it('upload needs a room first (tests/partyline-media.test.ts covers the transfer)', () => {
-    type('/upload'); expect(last()).toBe('Join a chat room first.');
+    type('/leave'); type('/upload'); expect(last()).toBe('Join a chat room first.');
   });
 
   it('discord: show, usage, sysop switch on and off', () => {
@@ -413,14 +417,16 @@ describe('hub screen commands', () => {
     try {
       expect(say('/note bob pays in rare mods')).toBe('Note saved for bob.');
       expect(say('/note eve@AWAY from another board')).toBe('Note saved for eve@AWAY.');
-      expect(say('/note')).toBe('Error: Usage: /note @user <text>');
+      say('/note'); expect(amy.model.popup?.title).toBe(' User '); // a bare /note opens the User pick list (pickListOpen)
+      amy.input(Buffer.from('x', 'latin1')); expect(amy.model.popup).toBeNull();
       expect(say('/note carl')).toBe('No notes about carl.');
       expect(sent).toEqual([]);
       say('/note bob');
       expect(amy.model.lines.slice(-2).map((l) => l.text)).toEqual(['--- notes about bob ---', expect.stringMatching(/^\d\d:\d\d amy: pays in rare mods$/)]);
       // The sysop's screen (bob here) reads amy's note from the same store.
       type('/note bob@HOME');
-      expect(screen.model.lines[screen.model.lines.length - 1].text).toMatch(/amy: pays in rare mods$/);
+      // both screens sit in the board room, so bob's pane may also take amy's join line after the read-back
+      expect(screen.model.lines.some((l) => /amy: pays in rare mods$/.test(l.text))).toBe(true);
     } finally { amy.close(); }
   });
 
@@ -454,9 +460,8 @@ describe('hub screen commands', () => {
     screen.run(true, (db) => {
       db.prepare("INSERT INTO discord_app (id, application_id, at) VALUES (1, '987654321098765432', 1)").run();
     });
-    screen.run(true, (db, ctx) => {
-      createRoom(db, ctx, { name: 'Lobby' });
-    });
+    // The shared room is the Hub's own lobby (owner_board = Hub, 975e035), not a board user's #Lobby.
+    screen.run(true, (db) => ensureDefaultRoom(db));
     const inviteLines = type('/discord join');
     expect(inviteLines.some((l) => l.includes('client_id=987654321098765432'))).toBe(true);
     expect(last()).toBe('Usage: /discord join <channel id>  (15 to 22 digits)');
