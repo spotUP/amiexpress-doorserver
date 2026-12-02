@@ -34,7 +34,7 @@ export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_
 import { PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
-import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits } from './draw';
+import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits, menuCount } from './draw';
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
@@ -469,7 +469,7 @@ export class HubScreen implements PartylineScreen {
 
   /** SDK attachMasthead: the rail moves every tick while the masthead shows; the cell diff sends only row-0 changes. */
   private mastTick(): boolean {
-    if (!mastheadFits(this.cells.cols)) return false;
+    if (!mastheadFits(this.cells.cols, this.model.inCall)) return false;
     this.model.mastMs += TICK_MS;
     return true;
   }
@@ -1356,7 +1356,7 @@ export class HubScreen implements PartylineScreen {
 
   /** LIVECHAT menu bar keys: Left/Right change menu, Up/Down the row, Enter runs it, Esc closes. */
   private menuKey(k: number): boolean {
-    const m = this.model, n = MENU_ITEMS.length;
+    const m = this.model, n = menuCount(m.inCall);
     if (m.menu < 0) m.menu = 0;
     if (k === K_LEFT || k === K_RIGHT) { m.menu = (m.menu + (k === K_LEFT ? n - 1 : 1)) % n; m.menuSel = 0; return true; }
     if (k === K_UP || k === K_DOWN) {
@@ -1772,6 +1772,8 @@ export class HubScreen implements PartylineScreen {
     if (full) { this.cells.invalidate(); for (const p of this.pics) if (p) p.at = ''; }
     // livechat.c present: the typing rows show the time of this frame (hhmm_now into typing_time).
     if (this.model.typing.length > 0) this.model.typingTime = stamp(Math.floor(Date.now() / 1000));
+    // The Voice menu shows only in a call: leaving voice closes it if it is open.
+    if (this.model.inCall !== (this.av.call !== '')) { this.model.inCall = !this.model.inCall; if (!this.model.inCall && this.model.menu >= menuCount(false)) { this.model.menu = -1; this.model.focus = FOCUS_INPUT; } }
     const onCanvas = this.canvas.on && this.over.modal === MODAL_NONE; // lc_draw: the canvas instead of the chat while drawing
     const { cr, cc } = onCanvas ? this.canvas.render(this.cells, this.drawState) : draw(this.cells, this.model, this.drawState, this.over);
     // shortcut: halfblock and braille glyphs are not latin1, so a latin1 caller sees coloured ASCII; upgrade if a latin1 glyph set is wanted.

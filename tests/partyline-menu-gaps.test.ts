@@ -35,11 +35,13 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
   const send = (s: string): void => { screen.input(Buffer.from(s, 'latin1')); screen.render(false); };
   const last = (): string => screen.model.lines[screen.model.lines.length - 1].text;
 
-  it('has LIVECHAT five menus; Users holds /who, View holds render mode and focus/grid', () => {
-    expect(MENU_LABELS).toEqual(['Chat', 'Users', 'Message', 'Media', 'View']);
+  it('has LIVECHAT five menus plus Voice; Users holds /who, Voice holds every call setting', () => {
+    expect(MENU_LABELS).toEqual(['Chat', 'Users', 'Message', 'Media', 'View', 'Voice']);
     expect(MENU_ITEMS[1]).toContain(commandLabel('List users in channel'));
     expect(MENU_ITEMS[1]).not.toContain('---');
-    expect(MENU_ITEMS[4]).toEqual(expect.arrayContaining(['Cycle Render Mode (r)', 'Video Focus / Grid']));
+    const voice = ['Cycle Render Mode (r)', 'Video Focus / Grid', ...['mic', 'voice', 'deafen', 'undeafen'].map((n) => [...MENU_COMMAND].find(([, c]) => c === n)![0])];
+    expect(MENU_ITEMS[5]).toEqual(expect.arrayContaining(voice));
+    for (const r of voice) expect(MENU_ITEMS.filter((it) => it.includes(r))).toHaveLength(1); // each row lives once
     for (const m of [0, 2, 3, 4]) expect(MENU_ITEMS[m]).toContain('---');
   });
 
@@ -66,6 +68,25 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
     inner().menuAction('Video Focus / Grid');
     expect(last()).toBe('Video grid not active — join a voice channel and enable video.');
     inner().av.call = '';
+  });
+
+  it('the Voice menu shows only in a call: header, Right/Left, click; leaving voice closes it (sysop 2026-12-02)', () => {
+    const menus = (): number => screen.drawState.hits.r.filter((h) => h.id === 1).length; // HIT_MENU labels on the bar
+    expect(menus()).toBe(5);
+    send('\t'); send('\t');
+    for (let i = 0; i < 5; i++) send('\x1b[C');
+    expect(screen.model.menu).toBe(0); // Right from View wraps to Chat: no hidden sixth menu
+    send('\x1b');
+    inner().av.call = 'room1'; screen.render(false); // joins voice
+    expect(menus()).toBe(6);
+    send('\t'); send('\t');
+    for (let i = 0; i < 5; i++) send('\x1b[C');
+    expect(screen.model.menu).toBe(5);
+    send('\r'); expect(last()).toBe('Video render mode: halfblock'); // first Voice row
+    send('\t'); send('\t'); send('\x1b[D'); expect(screen.model.menu).toBe(5); // Left from Chat reaches Voice
+    inner().av.call = ''; screen.render(false); // leaves voice with the menu open
+    expect(screen.model.menu).toBe(-1);
+    expect(menus()).toBe(5);
   });
 
   it('the stream menu has LIVECHAT items and View Profile opens the profile of the tile user', () => {

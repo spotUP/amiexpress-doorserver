@@ -123,6 +123,8 @@ export class Model {
   cols: number; rows: number;
   handle = ''; room = ''; paneLabel = ''; node = 1;
   focus = FOCUS_INPUT; menu = -1; menuSel = 0;
+  /** The caller is in a voice/video call (the screen copies it each frame): the menu bar shows the Voice menu only then. */
+  inCall = false;
   lines: Line[] = []; linesGen = 0;
   /** LIVECHAT's animation frame (createAnimationManager fps 10): the screen tick advances it while an effect is on screen. */
   fxFrame = 0;

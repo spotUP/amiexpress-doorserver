@@ -15,21 +15,26 @@ export const HIT_NONE = 0, HIT_MENU = 1, HIT_DROPDOWN = 2, HIT_SIDEBAR = 3, HIT_
 const WRAP_MAX = 24, CHAT_ROWS_MAX = 64;
 /**
  * LIVECHAT ui/menu-bar.ts: five menus (Chat, Users, Message, Media, View) whose labels fill exactly 40 columns, at the
- * SDK MenuBar spacing (` label ` plus one column). Each menu ends with its slash-command rows (COMMAND_MENU), built
+ * SDK MenuBar spacing (` label ` plus one column). Sysop 2026-12-02 (not LIVECHAT): a sixth menu, Voice, holds every
+ * call setting and shows only while the caller is in a voice/video call (menuCount). Each menu ends with its slash-command rows (COMMAND_MENU), built
  * from CMD_HELP, the Partyline command registry. A '---' row is a separator: the keys skip it, a click on it does nothing.
  */
 export const MENU_TEXT = ' Chat   Users   Message   Media   View  ';
+const MENU_TEXT_VOICE = MENU_TEXT + ' Voice  ';
 /** LIVECHAT menu-bar.ts MASTHEAD_TITLE: the name at the right end of the menu bar. */
 export const MASTHEAD_TITLE = 'PARTYLINE';
-export const MENU_LABELS = ['Chat', 'Users', 'Message', 'Media', 'View'];
-export const MENU_COL = [1, 8, 16, 26, 34];
+export const MENU_LABELS = ['Chat', 'Users', 'Message', 'Media', 'View', 'Voice'];
+export const MENU_COL = [1, 8, 16, 26, 34, 41];
+/** The menus the bar shows: Voice (the last) only in a call. */
+export const menuCount = (inCall: boolean): number => (inCall ? MENU_LABELS.length : MENU_LABELS.length - 1);
 /** LIVECHAT COMMAND_MENU: which menu a command sits in; a name not listed goes to Message. */
 const COMMAND_MENU: Record<string, string> = {};
 for (const [menu, names] of [
   ['Chat', 'create delete join leave topic rooms invite uninvite mode motd help quit'],
   ['Users', 'who whois away back status nick ignore unignore op ban unban kick mute unmute'],
   ['Media', 'react unreact reactions thumbsup love emoji emojis customemoji draw files upload view'],
-  ['View', 'settings sounds compact timestamps discord clear mic voice deafen undeafen'],
+  ['View', 'settings sounds compact timestamps discord clear'],
+  ['Voice', 'mic voice deafen undeafen'],
 ]) for (const n of names.split(' ')) COMMAND_MENU[n] = menu;
 /** LIVECHAT commandLabel: the description's first sentence, a parenthesis dropped when too wide, then cut at a word. */
 export function commandLabel(description: string): string {
@@ -56,7 +61,8 @@ export const MENU_ITEMS: ReadonlyArray<readonly string[]> = [
   commandRows('Users', false),
   ['Search (Ctrl+F)', 'Pins (F7)', 'Threads', ...commandRows('Message')],
   ['Emoji (F4)', 'Files (F6)', ...commandRows('Media')],
-  ['Settings (Ctrl+S)', 'Theme', 'Cycle Render Mode (r)', 'Video Focus / Grid', 'Toggle Sidebar (F2)', 'Clear Chat', ...commandRows('View')],
+  ['Settings (Ctrl+S)', 'Theme', 'Toggle Sidebar (F2)', 'Clear Chat', ...commandRows('View')],
+  ['Cycle Render Mode (r)', 'Video Focus / Grid', ...commandRows('Voice')],
 ];
 
 export class DrawState {
@@ -128,15 +134,16 @@ export function mastheadRun(width: number, ms: number, node: number): string {
 }
 
 /** True when the menubar has room for the masthead (LIVECHAT menu-bar.ts: MASTHEAD_TITLE plus six columns of rail). */
-export function mastheadFits(cols: number): boolean { return cols - MENU_TEXT.length >= MASTHEAD_TITLE.length + 6; }
+export function mastheadFits(cols: number, inCall = false): boolean { return cols - menuText(inCall).length >= MASTHEAD_TITLE.length + 6; }
+const menuText = (inCall: boolean): string => (inCall ? MENU_TEXT_VOICE : MENU_TEXT);
 
 function drawMenubar(c: Cells, m: Model): void {
   const p = m.pal, w = c.cols;
-  c.bar(0, 0, w, MENU_TEXT, p.barInk, p.accent, 0);
+  c.bar(0, 0, w, menuText(m.inCall), p.barInk, p.accent, 0);
   // LIVECHAT menu-bar.ts: the masthead runs from menusEndColumn() (the menus' 40 columns) and shows only when it
   // fits; the SDK door-chrome animation draws `${rail(run)} ${ink(title)}` in room - 1 columns.
-  const start = MENU_TEXT.length;
-  if (!mastheadFits(w)) return;
+  const start = menuText(m.inCall).length;
+  if (!mastheadFits(w, m.inCall)) return;
   // mastheadOnBar: rail and title both take snapToReadable(ground, accent), the bar's own ink.
   c.pen(p.barInk, p.accent, 0);
   c.text(0, start, mastheadRun(w - 11 - start, m.mastMs, m.node) + ' ' + MASTHEAD_TITLE + ' ', w - start);
@@ -263,7 +270,7 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState): { cr: 
   d.covers.length = 0;
   d.barRows = 0;
   drawMenubar(c, m);
-  for (let i = 0; i < MENU_LABELS.length; i++) d.hits.add(HIT_MENU, 0, MENU_COL[i], 1, MENU_LABELS[i].length);
+  for (let i = 0; i < menuCount(m.inCall); i++) d.hits.add(HIT_MENU, 0, MENU_COL[i], 1, MENU_LABELS[i].length);
   d.hits.add(HIT_STATUS, H - 1, 0, 1, W);
   d.hits.add(HIT_INPUT, H - 4, 0, 3, W);
   if (side) { drawSidebar(c, m, side.top, side.h, side.left, side.w); d.hits.add(HIT_SIDEBAR, side.top + 1, side.left + 1, side.h - 2, side.w - 2); }
