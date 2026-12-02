@@ -125,9 +125,7 @@ describe('hub screen lane 1f: Create Channel form, pick lists, stored theme', ()
     key('/j'); key('\x1b'); key('\r'); // a lone Esc chunk, then Enter: the typed alias still runs
     expect(screen.model.popup?.items).toEqual(['#uprough', 'far']);
     esc();
-    key('/j'); key('\x1b\r'); // Esc and Enter in one telnet chunk
-    expect(screen.model.popup?.items).toEqual(['#uprough', 'far']);
-    esc();
+    // ESC CR in one chunk is Alt+Enter since eb54ddf (responsive toggle, partyline-responsive-toggle.test.ts), not Esc then Enter
     key('/away status\r'); // "away status" is in the /away description, so the menu is open: the typed line runs as typed
     expect(screen.model.lines.some((l) => l.text.includes('You are now away: status'))).toBe(true);
     expect(screen.model.lines.some((l) => /^\/(j|away)/.test(l.text))).toBe(false); // no slash line posted as chat
