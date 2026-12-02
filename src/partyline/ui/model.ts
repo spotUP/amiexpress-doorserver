@@ -511,7 +511,8 @@ export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, ca
   const b = new Sb(cap, m.pal), pal = m.pal;
   let indent = stamps ? 8 : 0;
   const chat = l.kind === HISTORY || l.kind === LIVE;
-  if (chat && l.quote !== '') { b.fg(pal.dim); b.run('  > '); b.run(l.quote); b.ch(10); b.ch(M_BASE); }
+  // Compact owns the row count (one row per message), timestamps own the time column: separate prefs.
+  if (chat && !m.compact && l.quote !== '') { b.fg(pal.dim); b.run('  > '); b.run(l.quote); b.ch(10); b.ch(M_BASE); }
   const name = l.label !== '' ? l.label : bareNick(l.nick);
   switch (l.kind) {
     case SYSTEM:
@@ -544,7 +545,7 @@ export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, ca
       break;
   }
   if (chat && l.edited) { b.ch(M_BASE); b.fg(pal.dim); b.run(' (edited)'); }
-  if (chat) {
+  if (chat && !m.compact) {
     indent += name.length + (l.kind === HISTORY ? 3 : 2);
     const rows = reactRows(l, indent, width);
     if (rows !== '') { b.ch(M_BASE); b.fg(pal.accent); b.run(rows); }

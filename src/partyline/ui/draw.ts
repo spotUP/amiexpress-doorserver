@@ -175,7 +175,7 @@ function tintRow(c: Cells, m: Model, row: number, col: number, width: number, bg
 }
 
 function drawChat(c: Cells, m: Model, d: DrawState, top: number, h: number, left: number, w: number): void {
-  const p = m.pal, stamps = m.timestamps && !m.compact, picked = m.pickIndex();
+  const p = m.pal, stamps = m.timestamps, picked = m.pickIndex();
   let rows = h - 3, used = 0, total = 0, at = 0, pickAt = 0, body: number;
   const width = w - 4;
   c.pen(p.ink, DEFAULT, 0);
