@@ -29,7 +29,7 @@ for (const [menu, names] of [
   ['Chat', 'create delete join leave topic rooms invite uninvite mode motd help quit'],
   ['Users', 'who whois away back status nick ignore unignore op ban unban kick mute unmute'],
   ['Media', 'react unreact reactions thumbsup love emoji emojis customemoji draw files upload view'],
-  ['View', 'settings sounds compact timestamps events discord clear mic voice deafen undeafen'],
+  ['View', 'settings sounds compact timestamps discord clear mic voice deafen undeafen'],
 ]) for (const n of names.split(' ')) COMMAND_MENU[n] = menu;
 /** LIVECHAT commandLabel: the description's first sentence, a parenthesis dropped when too wide, then cut at a word. */
 export function commandLabel(description: string): string {
