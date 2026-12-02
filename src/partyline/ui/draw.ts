@@ -42,6 +42,7 @@ for (const [menu, names] of [
   ['Voice', 'mic voice'],
   ['', 'deafen undeafen'], // in no menu: the one Deafen checkbox row runs whichever applies
   ['', 'events'], // Sysop 2026-12-02: the Settings dialog holds the event checkboxes, so no menu row; the typed /events stays
+  ['', 'view'], // Sysop 2026-12-02: pictures show in the log, so no picture row; the typed /view stays
 ]) for (const n of names.split(' ')) COMMAND_MENU[n] = menu;
 /** LIVECHAT commandLabel: the description's first sentence, a parenthesis dropped when too wide, then cut at a word. */
 export function commandLabel(description: string): string {

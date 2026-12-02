@@ -59,7 +59,8 @@ export class OverlayState {
   view = false; viewTop = 0; viewTitle = ''; viewText: string[] = [];
   modal = MODAL_NONE; modalTitle = ''; modalText = ''; modalAttempt = 0; modalMax = 0; modalNo = false;
   upReceived = 0; upTotal = 0;
-  prompt = '';
+  /** MODAL_PROMPT: the typed text, and the command line it completes (menu rows that need an argument). */
+  prompt = ''; promptCmd = '';
   search = false; searchField = 0; searchQ = ''; searchUser = ''; searchSel = 0; searchTop = 0; searchRows: string[] = [];
   /** Each result row's message id, and the query + user the rows answer (Enter on an unchanged query jumps). */
   searchIds: string[] = []; searchRan = '';

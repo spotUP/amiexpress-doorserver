@@ -38,7 +38,7 @@ import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROL
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
-  MODAL_MESSAGE, MODAL_NONE, MODAL_QUIT, MODAL_RECONNECT, formatItems, OverlayState, pickCats, pickList, pickMove,
+  MODAL_MESSAGE, MODAL_NONE, MODAL_PROMPT, MODAL_QUIT, MODAL_RECONNECT, formatItems, OverlayState, pickCats, pickList, pickMove,
   SEARCH_MAX, SET_ANNOUNCE, SET_DND, SET_DOORS, SET_FILES, SET_ITEMS, SET_LOGINS, SET_MESSAGES, SET_MUTE, SET_ONLINE, SET_STAMPS, SET_TYPING, DISCORD_INVITE } from './overlays';
 import { CMD_HELP, slashComplete, slashGhost, slashMatch, slashPickKind, slashScroll } from './slash';
 import { allEmoji, C_ALIAS, canonical, loadCustomEmoji, RAMP, runCommand } from '../commands';
@@ -80,6 +80,13 @@ export function stamp(at: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Menu rows whose command needs free text, and the prompt dialog's question. Message rows (reply, edit, pin...) are not here. */
+const PROMPT_ROWS: Record<string, string> = {
+  topic: 'New channel topic:',
+  mode: 'Modes (e.g. +i, or +o alice):',
+  me: 'Action (e.g. waves):',
+  customemoji: 'add <name> <display> <ascii> | remove <name> | list',
+};
 /** LIVECHAT context-menus.ts chat menu: a right-click on a message, or Enter in message pick. */
 /** The action strip's More list (and Enter on a picked message): the one-message actions the strip has no button for. */
 const LINE_MENU = ['Reply', 'Thread', '---', 'Copy Text', 'Pin Message', 'Unpin Message', '---', 'Mark Unread', 'Edit', 'Delete'];
@@ -1009,6 +1016,7 @@ export class HubScreen implements PartylineScreen {
     if (k === 17) { o.modal = MODAL_QUIT; o.modalNo = false; o.modalTitle = 'Quit'; o.modalText = 'Leave the chat?'; return; }
     if (o.fmt) { this.pickKey(k); return; }
     if (o.modal === MODAL_MESSAGE) { if (k === K_ENTER || k === K_ESC || k === 0x20) o.modal = MODAL_NONE; return; }
+    if (o.modal === MODAL_PROMPT) { this.promptKey(k); return; }
     if (o.create) { this.createKey(k); return; }
     if (o.theme) { this.themeKey(k); return; }
     if (o.settings) { this.settingsKey(k); return; }
@@ -1466,7 +1474,7 @@ export class HubScreen implements PartylineScreen {
       case 'Mute Audio': this.av.mutedRemote.add(user); this.systemLine(`Muted remote audio for user ${user}`); return;
       case 'Whois': this.runLine(`/whois ${user}`); return;
       case 'Send Message': this.fillInput(`/msg @${user} `); return; // msg_typed takes @-prefixed targets only
-      case 'Add Note': this.fillInput(`/note ${user} `); this.systemLine(`Note about ${user}: type it after /note ${user} and press Enter.`); return;
+      case 'Add Note': this.promptOpen(`Note about ${user}:`, `/note ${user} `); return;
       case 'Mention': m.input = `@${user} ${m.input}`; m.inputCur = m.input.length; return;
       case 'View History': {
         // The hub store, not the pane: a message scrolled off or sent before this caller joined still counts.
@@ -1556,12 +1564,42 @@ export class HubScreen implements PartylineScreen {
    */
   private commandRow(name: string): void {
     if (name === 'create') { this.createOpen(false); return; }
+    const ask = PROMPT_ROWS[name];
+    if (ask) { this.promptOpen(ask, `/${name} `); return; }
+    if (name === 'status') { this.choiceOpen(' Status ', 'status', '', ['online', 'away', 'busy', 'dnd']); return; }
+    if (name === 'draw') { this.drawRow(); return; }
     const usage = CMD_HELP.find(([n]) => n === name)?.[3] ?? '';
     const args = usage.split(/\s+/).slice(1);
     const atOnce = args.every((a) => a.startsWith('['));
     if (!atOnce && /^[<[]?msg-id[>\]]?$/.test(args[0] ?? '')) { this.runLine(`/${name}`); return; }
     if (!atOnce && this.pickListOpen(name)) return;
     if (atOnce) this.runLine(`/${name}`); else this.fillInput(`/${name} `);
+  }
+
+  /** Sysop 2026-12-02: a menu row that needs text asks for it in a dialog, then runs `cmd` + the text. */
+  promptOpen(question: string, cmd: string): void {
+    const o = this.over;
+    o.modal = MODAL_PROMPT; o.modalTitle = question; o.promptCmd = cmd; o.prompt = '';
+  }
+  private promptKey(k: number, ch = String.fromCharCode(k)): void {
+    const o = this.over;
+    if (k === K_ESC) o.modal = MODAL_NONE;
+    else if (k === K_ENTER) { if (o.prompt.trim() !== '') { o.modal = MODAL_NONE; this.runLine(o.promptCmd + o.prompt.trim()); } }
+    else if (k === 8 || k === 127) o.prompt = o.prompt.slice(0, -1);
+    else if (k >= 0x20 && k < K_UP && o.prompt.length < 200) o.prompt += ch;
+  }
+  /** A pick list of fixed words (or rooms) that runs `/cmd <sigil><word>`; the same popup the user and channel lists use. */
+  private choiceOpen(title: string, cmd: string, sigil: string, items: string[]): void {
+    this.popupOpen(items, Math.max(1, this.cells.rows - items.length - 6), 1, { pick: { cmd, sigil, run: true } });
+    if (this.model.popup) this.model.popup.title = title;
+  }
+  /** The Draw row: the canvas in an art room, else a pick list of the art channels (bare /draw only prints its usage). */
+  private drawRow(): void {
+    const rooms = this.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? [];
+    if (rooms.find((r) => r.id === this.roomId)?.kind === 'art') { this.runLine('/draw'); return; }
+    const art = rooms.filter((r) => r.kind === 'art').map((r) => r.name);
+    if (art.length === 0) { this.systemLine('No art channels yet: create one with Chat > Create a new channel, kind Art.'); return; }
+    this.choiceOpen(' Art Channel ', 'draw', '#', art);
   }
 
   /** LIVECHAT voice-channel-ux.ts cycleRenderMode: ascii, color, halfblock, braille; a local choice for the webcam tiles. */
