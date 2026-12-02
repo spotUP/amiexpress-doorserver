@@ -146,7 +146,7 @@ describe('offline members and auto-away', () => {
 
 describe('active / inactive in the member list', () => {
   const activeOf = async (viewer: string, room: string, user: string) =>
-    rowsOf((await api('get', `/rooms/${room}/members.txt`, viewer)).text).find((r) => r[0] === user)?.slice(8);
+    rowsOf((await api('get', `/rooms/${room}/members.txt`, viewer)).text).find((r) => r[0] === user)?.slice(8, 10);
   afterEach(() => { _setChatClockForTests(null); delete process.env.CHAT_ACTIVE_WINDOW; });
 
   it('is active after typing or sending, inactive past the window and when gone', async () => {

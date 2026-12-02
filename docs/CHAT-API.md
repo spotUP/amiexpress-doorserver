@@ -204,7 +204,7 @@ field is only ever appended and the `1` never moves.
 Formats and their fields, in order:
 
 - ROOMS: `id|name|topic|visibility|members|owner|kind` (kind: `text`, `voice` or `art`)
-- MEMBERS: `user|sysop|op|roleColor|roleName|status|statusText|label|active|lastActive` (`active` is `1` when the member holds a live session and typed or sent within the last 10 minutes, the hub's active window: admin panel setting, else `CHAT_ACTIVE_WINDOW` seconds; `lastActive` the epoch second of that last typing or message, `0` never)
+- MEMBERS: `user|sysop|op|roleColor|roleName|status|statusText|label|active|lastActive|rolePosition|online` (`rolePosition` is the role's position, higher lists first, `0` with no role; `online` is `1` when the member holds a session, so the web member column groups by role and lists offline members last; `active` is `1` when the member holds a live session and typed or sent within the last 10 minutes, the hub's active window: admin panel setting, else `CHAT_ACTIVE_WINDOW` seconds; `lastActive` the epoch second of that last typing or message, `0` never)
 - HISTORY: `seq|id|user|at|replyTo|threadId|roleColor|text|label|edited|reactions` (`edited` is the epoch second of the
   message's last edit, 0 = never edited; DM rows are always 0. Appended column: a client that reads by
   position and ignores extra fields is unaffected. `reactions` is `emoji:count:mine` items joined by `,`,
@@ -288,8 +288,8 @@ a1b2c3d4e5f6|lobby|Welcome to the board|public|7|spot@UPROUGH|text
 
 ```text example MEMBERS
 MEMBERS|1|412|2
-spot@UPROUGH|1|1|11|Sysop|online||spot|1|1762500000
-zed@FRIEND|0|0|||busy|deploying|zed|0|0
+spot@UPROUGH|1|1|11|Sysop|online||spot|1|1762500000|10|1
+zed@FRIEND|0|0|||busy|deploying|zed|0|0|0|0
 ```
 
 ```text example HISTORY

@@ -23,7 +23,8 @@ export const CHAT_TEXT_VERSION = '1';
  */
 export const CHAT_TEXT_FORMATS = {
   ROOMS: ['id', 'name', 'topic', 'visibility', 'members', 'owner', 'kind'],
-  MEMBERS: ['user', 'sysop', 'op', 'roleColor', 'roleName', 'status', 'statusText', 'label', 'active', 'lastActive'],
+  /** `rolePosition` (appended): the role's position, higher lists first, 0 with no role; `online` (appended): 1 when the member holds a session. */
+  MEMBERS: ['user', 'sysop', 'op', 'roleColor', 'roleName', 'status', 'statusText', 'label', 'active', 'lastActive', 'rolePosition', 'online'],
   /** `edited` (appended): epoch second of the last edit, 0 = never; DM rows 0. Readers go by position, so older clients ignore it. */
   HISTORY: ['seq', 'id', 'user', 'at', 'replyTo', 'threadId', 'roleColor', 'text', 'label', 'edited', 'reactions'],
   EVENTS: ['seq', 'type', 'room', 'user', 'ref', 'at', 'roleColor', 'text', 'replyTo', 'label', 'board'],

@@ -200,7 +200,6 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     }
     return c;
   };
-  const roleName = (db: Database.Database, user: string): string => roles.roleOf(db, user)?.name ?? '';
 
   // ---- sessions ----
   router.post('/sessions', (req: BoardRequest, res: Response) => {
@@ -278,7 +277,11 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
       const cache = new Map<string, string>();
       const members = store.roomMembers(db, ctx, p(req, 'id'));
       const labels = displayLabels(members.map((m) => m.user), botUsers(db));
-      const rows = members.map((m) => [m.user, m.sysop ? 1 : 0, m.op ? 1 : 0, roleColor(db, cache, m.user), roleName(db, m.user), m.status, m.statusText, labels.get(m.user) ?? m.user, m.active ? 1 : 0, m.lastActive]);
+      // rolePosition and online (appended) let the web member column group by role, Discord order, offline last (sysop 2026-12-02).
+      const rows = members.map((m) => {
+        const role = roles.roleOf(db, m.user);
+        return [m.user, m.sysop ? 1 : 0, m.op ? 1 : 0, roleColor(db, cache, m.user), role?.name ?? '', m.status, m.statusText, labels.get(m.user) ?? m.user, m.active ? 1 : 0, m.lastActive, role?.position ?? 0, m.online ? 1 : 0];
+      });
       return { rev: headSeq(db), rows };
     });
     sendText(res, renderText('MEMBERS', out.rev, out.rows));
