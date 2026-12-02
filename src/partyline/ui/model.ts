@@ -118,6 +118,8 @@ export function newSide(kind: number, joined: boolean, label: string): Side {
 
 let linesClock = 0;
 export const PANE_CHAT = 1, PANE_SIDEBAR = 2;
+/** The narrowest terminal with a right user column (two 21-column sidebars leave the chat 58 columns). */
+export const USERS_COLUMN_MIN = 100;
 export interface Pane { top: number; h: number; left: number; w: number }
 export class Model {
   pal = new Palette();
@@ -134,6 +136,8 @@ export class Model {
   /** Milliseconds since the masthead first showed; the screen tick advances it (SDK attachMasthead clock). */
   mastMs = 0;
   side: Side[] = []; sideSel = 0; sidebarHidden = false;
+  /** The m.side index where the role-grouped user list starts (-1: none); panes().users draws it on the right. */
+  sideSplit = -1;
   /** LIVECHAT memberIds: the room's users by bare nick, for @name completion. Kept apart from the sidebar, which
    *  lists them only while the channel is expanded and prefixes bots, so Tab completes whatever the sidebar shows. */
   atNames: string[] = [];
@@ -172,16 +176,22 @@ export class Model {
     const w = Math.min(this.cols - 24, 21);
     return w < 8 ? 0 : w;
   }
-  /** Sidebar and chat boxes (top, height, left, width) under the menubar for the layout and maximized pane; null side = not drawn, null chat = covered. */
-  panes(): { side: Pane | null; chat: Pane | null } {
+  /**
+   * Sidebar, chat and user boxes (top, height, left, width) under the menubar for the layout and maximized pane; null side
+   * = not drawn, null chat = covered. Sysop 2026-12-02 ("discord has channels in a left column and users in a right
+   * column"): from USERS_COLUMN_MIN columns the user list (m.side from sideSplit) gets its own box on the right; narrower,
+   * in Vertical Split or a maximized sidebar it stays in the one sidebar box under the channels.
+   */
+  panes(): { side: Pane | null; chat: Pane | null; users: Pane | null } {
     const W = this.cols, h = this.rows - 5, sw = this.sidebarWidth();
-    if (sw > 0 && this.maxPane === PANE_SIDEBAR) return { side: { top: 1, h, left: 0, w: W }, chat: null };
-    if (sw === 0 || this.maxPane === PANE_CHAT) return { side: null, chat: { top: 1, h, left: 0, w: W } };
+    if (sw > 0 && this.maxPane === PANE_SIDEBAR) return { side: { top: 1, h, left: 0, w: W }, chat: null, users: null };
+    if (sw === 0 || this.maxPane === PANE_CHAT) return { side: null, chat: { top: 1, h, left: 0, w: W }, users: null };
     const sh = Math.floor(h * 0.4);
     // keyboard-shortcuts.ts M-l case 2: sidebar 40% on top, chat below (the rest, so no row is left blank).
-    if (this.layout === 2 && sh >= 3 && h - sh >= 4) return { side: { top: 1, h: sh, left: 0, w: W }, chat: { top: 1 + sh, h: h - sh, left: 0, w: W } };
-    const side = this.layout === 1 ? Math.min(Math.floor(W * 0.4), W - 24) : sw;
-    return { side: { top: 1, h, left: 0, w: side }, chat: { top: 1, h, left: side, w: W - side } };
+    if (this.layout === 2 && sh >= 3 && h - sh >= 4) return { side: { top: 1, h: sh, left: 0, w: W }, chat: { top: 1 + sh, h: h - sh, left: 0, w: W }, users: null };
+    const uw = W >= USERS_COLUMN_MIN && this.sideSplit >= 0 && this.sideSplit < this.side.length ? sw : 0;
+    const side = this.layout === 1 ? Math.min(Math.floor(W * 0.4), W - 24 - uw) : sw;
+    return { side: { top: 1, h, left: 0, w: side }, chat: { top: 1, h, left: side, w: W - side - uw }, users: uw > 0 ? { top: 1, h, left: W - uw, w: uw } : null };
   }
   textRows(): number { return Math.max(1, this.rows - 8); }
   pickIndex(): number {

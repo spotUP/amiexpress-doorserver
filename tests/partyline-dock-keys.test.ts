@@ -46,7 +46,7 @@ describe('hub screen: LIVECHAT Alt+R / Alt+F / Alt+L layout keys', () => {
     expect(where(HIT_CHAT)?.col).toBe(33);
     send('\x1bl');
     expect(last()).toBe('Layout: Vertical Split');
-    expect(screen.model.panes()).toEqual({ side: { top: 1, h: 8, left: 0, w: 80 }, chat: { top: 9, h: 12, left: 0, w: 80 } });
+    expect(screen.model.panes()).toEqual({ side: { top: 1, h: 8, left: 0, w: 80 }, chat: { top: 9, h: 12, left: 0, w: 80 }, users: null });
     expect(where(HIT_SIDEBAR)).toEqual({ row: 2, col: 1 });
     expect(where(HIT_CHAT)?.row).toBeGreaterThan(9);
     send('\x1bl');

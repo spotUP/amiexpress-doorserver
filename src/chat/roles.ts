@@ -123,6 +123,8 @@ export interface UserRole {
   name: string;
   colorHex: string;
   colorAnsi: number;
+  /** Higher lists first (the Partyline user column groups by it). */
+  position: number;
 }
 
 /**
@@ -154,14 +156,14 @@ export function roleOf(db: Database.Database, user: string): UserRole | null {
   if (!key) return null;
   const r = db
     .prepare(
-      `SELECT r.name, r.color_hex, r.color_ansi FROM chat_role_assignments a
+      `SELECT r.name, r.color_hex, r.color_ansi, r.position FROM chat_role_assignments a
          JOIN chat_roles r ON r.id = a.role_id
         WHERE (a.board_id = @board OR (@board = '' AND a.board_id IN (
                 SELECT l.board_id FROM account_links l JOIN players p ON p.id = l.account_id WHERE p.handle = @handle COLLATE NOCASE)))
           AND a.handle = @handle ORDER BY r.position DESC, r.name LIMIT 1`
     )
-    .get(key) as { name: string; color_hex: string; color_ansi: number } | undefined;
-  return r ? { name: r.name, colorHex: r.color_hex, colorAnsi: r.color_ansi } : null;
+    .get(key) as { name: string; color_hex: string; color_ansi: number; position: number } | undefined;
+  return r ? { name: r.name, colorHex: r.color_hex, colorAnsi: r.color_ansi, position: r.position } : null;
 }
 
 /** The union of a user's (a session's user key) role permissions on the board it is on. */

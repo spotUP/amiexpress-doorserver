@@ -9,6 +9,7 @@ import { withAchievementsDb } from '../src/achievements/db';
 import { loadChatConfig } from '../src/chat/config';
 import { createSession, _stopChatSweepersForTests } from '../src/chat/sessions';
 import * as store from '../src/chat/store';
+import * as roles from '../src/chat/roles';
 import { createRoom, react } from '../src/chat/store';
 import type { EventRec } from '../src/chat/events';
 import { chatScreen } from '../src/partyline/ui/screen';
@@ -133,6 +134,49 @@ describe('hub screen lane 1b: LIVECHAT live events, presence and channel menu', 
     expect(nickFg('ann')).toBe(screen.model.pal.dim);
     expect(nickFg('cid')).toBe(screen.model.pal.ink);
     expect(screen.drawState.hits.r.some((h) => h.id === HIT_USTRIP)).toBe(true); // the hover strip still shows on a grey row
+  });
+
+  describe('Discord layout (sysop 2026-12-02: channels left, users right, sorted by role)', () => {
+    const seed = (): void => {
+      const row = { sysop: false, op: false, statusText: '', lastActive: 0, status: 'online', active: true, online: true };
+      jest.spyOn(store, 'roomMembers').mockReturnValue([
+        { ...row, user: 'ann' }, { ...row, user: 'bob', sysop: true }, { ...row, user: 'cid', online: false, sysop: true },
+        { ...row, user: 'dee', op: true }, { ...row, user: 'eve' }, { ...row, user: 'fay' }, { ...row, user: 'gus' },
+      ]);
+      const role = (name: string, position: number): roles.UserRole => ({ name, colorHex: '', colorAnsi: 0, position });
+      jest.spyOn(roles, 'roleOf').mockImplementation((_db, u) => (u === 'eve' ? role('Co-Sysop', 9) : u === 'fay' ? role('Helper', 2) : null));
+      (screen as unknown as { fillSidebar(): void }).fillSidebar();
+    };
+    const text = (): string[] => Array.from({ length: screen.cells.rows }, (_, r) =>
+      Array.from(screen.cells.back.slice(r * screen.cells.cols, (r + 1) * screen.cells.cols), (w) => String.fromCharCode(cellCh(w) || 32)).join(''));
+    // row 0 is the menu bar, whose Chat menu would match ' Chat'
+    const where = (s: string): { row: number; col: number } => { const t = text(), row = t.findIndex((l, r) => r > 0 && l.includes(s)); return { row, col: row >= 0 ? t[row].indexOf(s) : -1 }; };
+
+    it('groups the members under role headers, highest first, offline last', () => {
+      seed();
+      const m = screen.model, from = m.sideSplit;
+      expect(from).toBeGreaterThan(0);
+      expect(m.side.slice(0, from).some((s) => s.kind === SIDE_USER)).toBe(false); // no member inline under the channels
+      expect(m.side.slice(from).map((s) => (s.kind === SIDE_USER ? s.label : `[${s.label}]`))).toEqual(
+        ['[SYSOP - 1]', 'bob', '[CO-SYSOP - 1]', 'eve', '[HELPER - 1]', 'fay', '[OPS - 1]', 'dee', '[USERS - 2]', 'ann', 'gus', '[OFFLINE - 1]', 'cid']);
+    });
+
+    it('a wide terminal draws channels left, chat in the middle, users right; 80 columns keeps one sidebar', () => {
+      seed();
+      screen.resize(120, 30);
+      screen.render(true);
+      const chan = where('# lobby'), chat = where(' Chat'), user = where('SYSOP - 1');
+      expect(chan.col).toBeLessThan(chat.col);
+      expect(user.col).toBeGreaterThan(chat.col);
+      expect(where('Users').col).toBeGreaterThan(100);
+      // a click on a user row in the right column hits that m.side row
+      const hit = screen.drawState.hits.at(user.row + 1, user.col);
+      expect(screen.model.side[hit.dr]?.label).toBe('bob');
+      screen.resize(80, 25);
+      screen.render(true);
+      expect(screen.model.panes().users).toBeNull();
+      expect(where('SYSOP - 1').col).toBeLessThan(where(' Chat').col); // under the channels in the left sidebar
+    });
   });
 
   it('Block ignores the user, Info names the channel, Expand/Collapse and Pin Channel change the sidebar', () => {

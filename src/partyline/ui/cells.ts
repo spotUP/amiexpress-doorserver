@@ -99,19 +99,20 @@ export function isMarker(s: string, i: number): boolean {
   return (c >= M_FG && c <= M_BASE) || c === M_ATTR;
 }
 
-export interface HitRect { id: number; top: number; left: number; rows: number; cols: number }
+/** base: the dr of the first row (the user column continues the sidebar's m.side rows). */
+export interface HitRect { id: number; top: number; left: number; rows: number; cols: number; base: number }
 export class Hits {
   r: HitRect[] = [];
   reset(): void { this.r.length = 0; }
-  add(id: number, top: number, left: number, rows: number, cols: number): void {
+  add(id: number, top: number, left: number, rows: number, cols: number, base = 0): void {
     if (this.r.length >= HIT_MAX || rows < 1 || cols < 1) return;
-    this.r.push({ id, top, left, rows, cols });
+    this.r.push({ id, top, left, rows, cols, base });
   }
   at(row: number, col: number): { id: number; dr: number; dc: number } {
     for (let i = this.r.length - 1; i >= 0; i--) {
       const h = this.r[i];
       if (row < h.top || row >= h.top + h.rows || col < h.left || col >= h.left + h.cols) continue;
-      return { id: h.id, dr: row - h.top, dc: col - h.left };
+      return { id: h.id, dr: row - h.top + h.base, dc: col - h.left };
     }
     return { id: -1, dr: 0, dc: 0 };
   }

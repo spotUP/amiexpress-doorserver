@@ -21,6 +21,7 @@ import { userHistory } from '../../chat/notes';
 import { botUsers, loginSession, getScreenPlace, newId, resolveSession, setScreenPlace } from '../../chat/sessions';
 import type { ChatCtx } from '../../chat/sessions';
 import { isStatusRoom } from '../../chat/board-rooms';
+import { roleOf } from '../../chat/roles';
 import { applyCanvasOps, dmHistory, dmThreads, postDm, postDmGroup, editMessage, getCanvas, getPrefs, joinRoom, listMemberships, markRead, roomHeadSeq, listIgnores, listPins, requireNotMuted, listRooms, entryHistory, memberUsers, postMessage, profileOf, reactionRows, roomMembers, search, setPrefs, setPresence, setTyping, threadHistory } from '../../chat/store';
 import type { PartylineScreen, RenderPart, ScreenFactory, ScreenInfo } from '../session';
 import fs from 'fs';
@@ -610,7 +611,7 @@ export class HubScreen implements PartylineScreen {
       // LIVECHAT room:list: the sidebar lists every room the caller can see, joined or not; unread comes from memberships.
       all: listRooms(db, ctx),
       unread: new Map(listMemberships(db, ctx).map((r) => [r.roomId, r.unread])),
-      users: this.roomId !== '' ? roomMembers(db, ctx, this.roomId) : [],
+      users: this.roomId !== '' ? roomMembers(db, ctx, this.roomId).map((u) => ({ ...u, role: roleOf(db, u.user) })) : [],
       dms: dmThreads(db, ctx),
     }));
     if (!data) return;
@@ -627,17 +628,6 @@ export class HubScreen implements PartylineScreen {
       it.unread = r.unread;
       it.open = this.expanded.get(r.roomId) ?? it.open;
       side.push(it);
-      // LIVECHAT sidebar-items-builder: the members sit inline under the active channel while it is expanded.
-      if (r.roomId !== this.roomId || !it.open) continue;
-      const bots = this.bots();
-      // Sysop 2026-12-02: users who are not online list last (stable, so each group keeps its order) and grey.
-      for (const u of [...data.users.filter((x) => x.online), ...data.users.filter((x) => !x.online)]) {
-        const u2 = newSide(SIDE_USER, false, ((bots.has(u.user) ? BOT_PREFIX : '') + u.user.split('@')[0]).slice(0, 38));
-        u2.id = u.user; // the full handle: two boards can share a nick
-        u2.note = (u.statusText ?? '').slice(0, 14);
-        u2.status = !u.online ? 2 : u.status === 'online' && u.active ? 0 : 1; // LIVECHAT: a green O only when online and active, else red
-        side.push(u2);
-      }
     }
     // Sysop rule: the default Voice channel is always listed, so a telnet caller sees it exists; joining without media says so.
     if (voice.length > 0) {
@@ -666,11 +656,37 @@ export class HubScreen implements PartylineScreen {
         side.push(it);
       }
     }
+    // Sysop 2026-12-02 ("discord has ... users in a right column", "the users are sorted by role in discord"): the room's
+    // members after the channels, under role headers, highest first: SYSOP (the BBS sysop flag), the board's chat roles
+    // by position (roleOf), OPS (room op or owner), USERS; members not online last under OFFLINE and grey (a3bd10e).
+    // A collapsed active channel hides them, as the inline list did (LIVECHAT sidebar-items-builder).
+    const split = side.length;
+    if (this.roomId !== '' && this.expanded.get(this.roomId) !== false && data.users.length > 0) {
+      const bots = this.bots();
+      const rank = (u: (typeof data.users)[number]): [number, string] =>
+        !u.online ? [-3, 'OFFLINE'] : u.sysop ? [Infinity, 'SYSOP'] : u.role ? [u.role.position, u.role.name.toUpperCase()] : u.op ? [-1, 'OPS'] : [-2, 'USERS'];
+      const groups = new Map<string, { at: number; users: typeof data.users }>();
+      for (const u of data.users) { // roomMembers sorts by name; each group keeps that order
+        const [at, name] = rank(u), g = groups.get(name) ?? { at, users: [] };
+        g.users.push(u); groups.set(name, g);
+      }
+      for (const [name, g] of [...groups].sort((a, b) => b[1].at - a[1].at)) {
+        side.push(newSide(SIDE_HEAD, false, `${name} - ${g.users.length}`));
+        for (const u of g.users) {
+          const u2 = newSide(SIDE_USER, false, ((bots.has(u.user) ? BOT_PREFIX : '') + u.user.split('@')[0]).slice(0, 38));
+          u2.id = u.user; // the full handle: two boards can share a nick
+          u2.note = (u.statusText ?? '').slice(0, 14);
+          u2.status = !u.online ? 2 : u.status === 'online' && u.active ? 0 : 1; // LIVECHAT: a green O only when online and active, else red
+          side.push(u2);
+        }
+      }
+    }
     const same = (a: typeof side, b: typeof m.side): boolean =>
       a.length === b.length && a.every((s, i) => s.kind === b[i].kind && s.label === b[i].label && s.unread === b[i].unread && s.joined === b[i].joined && s.note === b[i].note && s.status === b[i].status && s.open === b[i].open);
     m.atNames = data.users.map((u) => u.user.split('@')[0]!); // before the early return: a collapsed channel's users still change
     if (same(side, m.side)) return;
     m.side = side;
+    m.sideSplit = split < side.length ? split : -1;
     m.sideSel = Math.max(0, side.findIndex((s) => `${s.kind}:${s.label}` === selKey));
     this.info.markDirty();
   }
@@ -1451,7 +1467,7 @@ export class HubScreen implements PartylineScreen {
     const all = ['View Profile', 'Send Message', 'Whois', '---', 'Mention', 'Add Note', 'View History', '---',
       ...mute, ignored ? 'Unignore' : 'Ignore', ignored ? 'Unblock' : 'Block', ...invite, ...(ops.length ? ['---', ...ops] : [])];
     const cand = ['Send Message', ...mute, ignored ? 'Unignore' : 'Ignore', 'View Profile', ...invite, ...ops];
-    const inner = (this.model.panes().side?.w ?? 2) - 2;
+    const pn = this.model.panes(), inner = ((pn.users ?? pn.side)?.w ?? 2) - 2; // users sit in the user column when it shows
     const strip = userStripFit(cand, true, inner); // Whois, Mention, Add Note, View History and Block always stay in More
     const rest = all.filter((r) => !strip.includes(r)).filter((r, i, a) => r !== '---' || (i > 0 && i < a.length - 1 && a[i - 1] !== '---'));
     return { strip, rest, all };

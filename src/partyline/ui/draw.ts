@@ -202,12 +202,13 @@ function drawSideItem(c: Cells, m: Model, it: Side, row: number, col: number, wi
   c.marked(row, col, buf, 0, 128, width);
 }
 
-function drawSidebar(c: Cells, m: Model, top: number, h: number, left: number, w: number): void {
+/** One sidebar box: m.side rows from..to-1 (the channel column, or the user column on the right). */
+function drawSidebar(c: Cells, m: Model, top: number, h: number, left: number, w: number, from: number, to: number, title: string): void {
   const p = m.pal;
   c.pen(p.ink, DEFAULT, 0);
   c.fill(top + 1, left + 1, h - 2, w - 2, 0x20);
-  c.box(top, left, h, w, m.focus === FOCUS_SIDEBAR ? p.borderFocus : p.accent, 'Sidebar', p.accent);
-  for (let i = 0; i < m.side.length && i < h - 2; i++) drawSideItem(c, m, m.side[i], top + 1 + i, left + 1, w - 2, i === m.sideSel);
+  c.box(top, left, h, w, m.focus === FOCUS_SIDEBAR ? p.borderFocus : p.accent, title, p.accent);
+  for (let i = from; i < to && i - from < h - 2; i++) drawSideItem(c, m, m.side[i], top + 1 + i - from, left + 1, w - 2, i === m.sideSel);
 }
 
 /** One log row on a bar: barInk on bg. `flat` also drops reverse, so an inline @name spot does not punch a hole in the bar. */
@@ -324,7 +325,7 @@ function drawInput(c: Cells, m: Model, d: DrawState): { cr: number; cc: number }
 /** lc_draw: menubar, sidebar, chat pane, input, status bar, open menu, then the overlays in the C order. */
 /** check(row): an on/off row's live state, undefined for a plain row (the screen reads it from its own state). */
 export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?: (row: string) => boolean | undefined): { cr: number; cc: number } {
-  const p = m.pal, W = c.cols, H = c.rows, { side, chat } = m.panes();
+  const p = m.pal, W = c.cols, H = c.rows, { side, chat, users } = m.panes();
   d.hits.reset();
   d.covers.length = 0;
   d.barRows = 0;
@@ -332,12 +333,14 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?:
   for (let i = 0; i < menuCount(m.inCall); i++) d.hits.add(HIT_MENU, 0, MENU_COL[i], 1, MENU_LABELS[i].length);
   d.hits.add(HIT_STATUS, H - 1, 0, 1, W);
   d.hits.add(HIT_INPUT, H - 4, 0, 3, W);
-  if (side) { drawSidebar(c, m, side.top, side.h, side.left, side.w); d.hits.add(HIT_SIDEBAR, side.top + 1, side.left + 1, side.h - 2, side.w - 2); }
+  const split = users ? m.sideSplit : m.side.length;
+  if (side) { drawSidebar(c, m, side.top, side.h, side.left, side.w, 0, split, users ? 'Channels' : 'Sidebar'); d.hits.add(HIT_SIDEBAR, side.top + 1, side.left + 1, side.h - 2, side.w - 2); }
+  if (users) { drawSidebar(c, m, users.top, users.h, users.left, users.w, split, m.side.length, 'Users'); d.hits.add(HIT_SIDEBAR, users.top + 1, users.left + 1, users.h - 2, users.w - 2, split); }
   d.ustripSide = -1;
-  const us = m.userStrip;
-  if (side && us && us.side < side.h - 2 && (us.items.length > 0 || us.more)) {
+  const us = m.userStrip, sp = users && us && us.side >= split ? users : side, at = us && sp === users ? us.side - split : us?.side ?? 0;
+  if (sp && us && at < sp.h - 2 && (us.items.length > 0 || us.more)) {
     const labels = [...us.items.map(stripLabel), ...(us.more ? ['More'] : [])].map((g) => ` ${g} `), sw = labels.join('').length;
-    const row = side.top + 1 + us.side, col = side.left + side.w - 1 - sw;
+    const row = sp.top + 1 + at, col = sp.left + sp.w - 1 - sw;
     actionStrip(c, m, row, col, labels);
     d.hits.add(HIT_USTRIP, row, col, 1, sw);
     d.ustripSide = us.side;
