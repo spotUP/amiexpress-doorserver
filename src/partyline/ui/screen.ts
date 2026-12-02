@@ -29,7 +29,7 @@ import { encodeKittyDelete, encodeKittyImage, encodeKittyPlace } from '../kitty-
 import type { KittyCrop } from '../kitty-encode';
 import type { Rect } from './overlays';
 import { M_FG } from './cells';
-import { KeyDecoder, MOUSE_OFF, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
+import { KeyDecoder, MOUSE_OFF, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L, K_ALT_ENTER } from './keys';
 export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
 import { HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
@@ -124,6 +124,8 @@ export class HubScreen implements PartylineScreen {
   private readonly utf8: boolean;
   /** A UTF-8 glyph can straddle two K frames; the decoder holds the half glyph. */
   private readonly decoder = new StringDecoder('utf8');
+  /** The call's 80x25 / responsive mode: the board's hello wide=, then Alt+Enter or View > Responsive Layout. */
+  private wide: boolean;
 
   constructor(private readonly ach: AchievementsConfig, private readonly chat: ChatConfig, readonly info: ScreenInfo, readonly filesDir: string | null = null) {
     this.model = new Model(info.hello.cols, info.hello.rows);
@@ -133,6 +135,7 @@ export class HubScreen implements PartylineScreen {
     this.model.node = info.hello.node || 1;
     this.model.setSelf(info.user);
     this.utf8 = info.hello.charset === 'utf8';
+    this.wide = info.hello.wide === true;
     this.cursor = withAchievementsDb(ach, (db) => headSeq(db));
     this.firstRoom();
     this.prefsLoad();
@@ -1034,6 +1037,7 @@ export class HubScreen implements PartylineScreen {
       return;
     }
     if (k === K_ALT_R || k === K_ALT_F || k === K_ALT_L) { this.layoutKey(k); return; } // LIVECHAT screen keys: any focus
+    if (k === K_ALT_ENTER) { this.toggleResponsive(); return; }
     if (m.popup) { this.popupKey(k); return; }
     if (k === 0x72 && m.focus !== FOCUS_INPUT && this.av.call !== '') { this.cycleRenderMode(); return; } // LIVECHAT `r`: outside the input, in voice only
     if (m.focus === FOCUS_MENU && this.menuKey(k)) return;
@@ -1517,6 +1521,7 @@ export class HubScreen implements PartylineScreen {
   private menuChecked(label: string): boolean | undefined {
     if (label === 'Toggle Sidebar (F2)') return !this.model.sidebarHidden;
     if (label === 'Deafen') return this.av.deaf;
+    if (label === 'Responsive Layout (Alt+Enter)') return this.wide;
     switch (MENU_COMMAND.get(label)) {
       case 'sounds': return this.prefs.sounds;
       case 'compact': return this.model.compact;
@@ -1552,6 +1557,7 @@ export class HubScreen implements PartylineScreen {
       case 'Settings': this.runLine('/settings'); return;
       case 'Theme': this.runLine('/theme'); return;
       case 'Deafen': this.runLine(this.av.deaf ? '/undeafen' : '/deafen'); return;
+      case 'Responsive Layout': this.toggleResponsive(); return;
       case 'Clear Chat': this.runLine('/clear'); return;
       case 'About': this.runLine('/about'); return;
       case 'Quit': this.key(17); return;
@@ -1632,6 +1638,17 @@ export class HubScreen implements PartylineScreen {
       m.layout = (m.layout + 1) % 3; m.maxPane = 0;
       this.systemLine(`Layout: ${['Standard', 'Wide Sidebar', 'Vertical Split'][m.layout]}`);
     }
+  }
+
+  /**
+   * Alt+Enter and View > Responsive Layout (sysop 2026-12-02: "switch just the chat to responsive mode"): the board's
+   * own 80x25 / responsive switch, kept for the call. The board applies the PLP T lines (partyline-relay.ts) and its
+   * terminal's new size comes back as a resize.
+   */
+  private toggleResponsive(): void {
+    this.wide = !this.wide;
+    this.info.ctrl?.(`terminal-choice ${this.wide ? 1 : 0}`);
+    this.info.ctrl?.(`terminal-mode ${this.wide ? 'wide' : 'fixed'}`);
   }
 
   /** LIVECHAT F2: show or hide the sidebar. */

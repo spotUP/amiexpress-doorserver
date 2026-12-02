@@ -69,7 +69,7 @@ export const MENU_ITEMS: ReadonlyArray<readonly string[]> = [
   commandRows('Users', false),
   ['Search (Ctrl+F)', 'Pins (F7)', 'Threads', ...commandRows('Message')],
   ['Emoji (F4)', 'Files (F6)', ...commandRows('Media')],
-  ['Settings (Ctrl+S)', 'Theme', 'Toggle Sidebar (F2)', 'Clear Chat', ...commandRows('View')],
+  ['Settings (Ctrl+S)', 'Theme', 'Toggle Sidebar (F2)', 'Responsive Layout (Alt+Enter)', 'Clear Chat', ...commandRows('View')],
   ['Cycle Render Mode (r)', 'Video Focus / Grid', 'Deafen', ...commandRows('Voice')],
 ];
 /** Sysop 2026-12-02: an on/off row reads "[X] Sidebar (F2)" / "[ ] Deafen"; "Toggle " drops, the key hint stays. */
