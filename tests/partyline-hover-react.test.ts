@@ -43,8 +43,8 @@ describe('Partyline hover reactions', () => {
   const mine = (): boolean => withAchievementsDb(fx.ach, (db) => reactionRows(db, resolveSession(db, chat, sid, fx.boardId), screen.model.lines[screen.model.lines.length - 1].id)).some((r) => r.emoji === '+1' && r.mine);
 
   it('the menus hold no one-message rows (react, reply, thread, edit, delete, pin); the typed commands are kept', () => {
-    const all = MENU_ITEMS.flat().join('\n');
-    expect(all).not.toMatch(/reaction|thumbs|heart|reply|thread|edit one|delete a message|pin a message|unpin/i);
+    const all = MENU_ITEMS.flat().join('\n'); // Threads (LIVECHAT Message menu: the thread list) is no one-message action
+    expect(all).not.toMatch(/reaction|thumbs|heart|reply|thread\b|edit one|delete a message|pin a message|unpin/i);
   });
 
   it('motion over a message shows the strip on its row; a click reacts, a second click unreacts; leaving hides it', () => {
@@ -60,6 +60,7 @@ describe('Partyline hover reactions', () => {
     expect(mine()).toBe(false);
     sgr(0, row, (hit?.left ?? 0) + 13); // +: the picker on /react n
     expect(screen.model.input).toBe('/react 7 ');
+    screen.input(Buffer.from('\x1b', 'latin1')); screen.render(false); // the picker is modal: a click outside only closes it
     sgr(0, row, (hit?.left ?? 0) + 18); // Reply
     expect(screen.model.input).toBe('/reply 7 ');
     sgr(0, row, (hit?.left ?? 0) + 24); // More: the message menu
