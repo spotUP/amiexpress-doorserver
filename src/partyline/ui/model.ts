@@ -130,6 +130,8 @@ export class Model {
   chatView = false;
   /** The caller is in a voice/video call (the screen copies it each frame): the menu bar shows the Voice menu only then. */
   inCall = false;
+  /** Sysop 2026-12-02 ("not in the left sidebar like discord?"): the call's panel under the channels; null when not in a call. */
+  voicePanel: { room: string; muted: boolean; deaf: boolean; video: boolean; web: boolean } | null = null;
   lines: Line[] = []; linesGen = 0;
   /** LIVECHAT's animation frame (createAnimationManager fps 10): the screen tick advances it while an effect is on screen. */
   fxFrame = 0;

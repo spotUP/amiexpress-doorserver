@@ -24,7 +24,7 @@ async function events(sid: string, type: string): Promise<string[][]> {
 }
 
 describe('voice room calls', () => {
-  it('joins, lists, sets state, leaves; refuses text rooms and non-members', async () => {
+  it('joins, lists, sets state, leaves; refuses text rooms, a non-member joins the room', async () => {
     const owner = await login('sys', true);
     const id = (await call('post', '/rooms', owner.sid).send({ name: 'lounge', kind: 'voice' })).body.id as string;
     const text = (await call('post', '/rooms', owner.sid).send({ name: 'talk' })).body.id as string;
@@ -35,7 +35,10 @@ describe('voice room calls', () => {
     await call('post', `/rooms/${id}/join`, bob.sid);
 
     expect((await call('post', `/rooms/${text}/voice/join`, owner.sid).send({})).status).toBe(403);
-    expect((await call('post', `/rooms/${id}/voice/join`, eve.sid).send({})).status).toBe(403);
+    // Sysop 2026-12-02: a non-member picking a public voice channel joins the room and the call.
+    expect((await call('post', `/rooms/${id}/voice/join`, eve.sid).send({})).body.members).toEqual([{ user: eve.user, isMuted: false, hasVideo: false }]);
+    await call('post', `/rooms/${id}/voice/leave`, eve.sid);
+    expect((await call('get', `/rooms/${id}/voice`, eve.sid)).status).toBe(200); // still a room member after leaving the call
 
     expect((await call('post', `/rooms/${id}/voice/join`, owner.sid).send({ isMuted: true })).body.members)
       .toEqual([{ user: owner.user, isMuted: true, hasVideo: false }]);

@@ -39,7 +39,7 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
     expect(MENU_LABELS).toEqual(['Chat', 'Users', 'Message', 'Media', 'View', 'Voice']);
     expect(MENU_ITEMS[1]).toContain(commandLabel('List users in channel'));
     expect(MENU_ITEMS[1]).not.toContain('---');
-    const voice = ['Cycle Render Mode (r)', 'Video Focus / Grid', 'Deafen', ...['mic', 'voice'].map((n) => [...MENU_COMMAND].find(([, c]) => c === n)![0])];
+    const voice = ['Mute Microphone', 'Deafen', 'Camera (Web Browser Only)', 'Leave Call', 'Cycle Render Mode (r)', 'Video Focus / Grid', ...['mic', 'voice'].map((n) => [...MENU_COMMAND].find(([, c]) => c === n)![0])];
     expect([...MENU_COMMAND.values()]).not.toEqual(expect.arrayContaining(['deafen'])); // one Deafen row, not a deafen/undeafen pair
     expect([...MENU_COMMAND.values()]).not.toContain('undeafen');
     expect(MENU_ITEMS[5]).toEqual(expect.arrayContaining(voice));
@@ -100,7 +100,7 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
     send('\t'); send('\t');
     for (let i = 0; i < 5; i++) send('\x1b[C');
     expect(screen.model.menu).toBe(5);
-    send('\r'); expect(last()).toBe('Video render mode: halfblock'); // first Voice row
+    send('\r'); expect(last()).toBe('Microphone muted'); // first Voice row: Mute Microphone (Discord order)
     send('\t'); send('\t'); send('\x1b[D'); expect(screen.model.menu).toBe(5); // Left from Chat reaches Voice
     inner().av.call = ''; screen.render(false); // leaves voice with the menu open
     expect(screen.model.menu).toBe(-1);

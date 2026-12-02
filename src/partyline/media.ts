@@ -35,8 +35,9 @@ export class HubMedia {
   deaf = false;
   private beat: ReturnType<typeof setInterval> | undefined;
   private hub: VoiceSession | null = null;
-  private mics: Mic[] = [];
-  private mic = '';
+  /** The browser's microphones (audio:devices) and the one in use; the Voice menu's microphone dialog reads them. */
+  mics: Mic[] = [];
+  mic = '';
   private listed: { id: string; name: string }[] = [];
   private made: ReturnType<typeof filesAndDrawing> | null = null;
   private tv: VoiceVideo | null = null;

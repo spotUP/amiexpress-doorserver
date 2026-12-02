@@ -80,6 +80,17 @@ const commandRows = (menu: string, separator = true): string[] => {
   });
   return rows.length && separator ? ['---', ...rows] : rows;
 };
+/** The Voice menu's camera checkbox row (screen.ts menuChecked / menuAction). */
+export const CAMERA_ROW = 'Camera (Web Browser Only)';
+/** The voice panel's control rows (hit dr): each runs the Voice menu row of the same index through screen.ts menuAction. */
+export const HIT_VOICE = 62;
+export const VOICE_PANEL_ROWS = ['Mute Microphone', 'Deafen', CAMERA_ROW, 'Leave Call'] as const;
+/** Status line, channel line, then one row per control. */
+const VOICE_PANEL_H = 2 + VOICE_PANEL_ROWS.length;
+/** A control's label for the panel's state, Discord style: the button names what a click does. */
+export function voicePanelLabels(v: NonNullable<Model['voicePanel']>): string[] {
+  return [v.muted ? 'Unmute' : 'Mute', v.deaf ? 'Undeafen' : 'Deafen', !v.web ? VOICE_PANEL_ROWS[2] : v.video ? 'Stop Camera' : 'Start Camera', 'Leave Call'];
+}
 // shortcut: c.menu does not scroll; the tallest menu (Chat, 21 rows) fits a 25-row screen, a shorter one cuts it.
 export const MENU_ITEMS: ReadonlyArray<readonly string[]> = [
   ['Help (F1)', 'Channels / Users (F3)', 'Join Channel...', 'Leave Channel', ...commandRows('Chat'), '---', 'About', 'Keyboard Shortcuts', 'Quit (Ctrl+Q)'],
@@ -87,7 +98,9 @@ export const MENU_ITEMS: ReadonlyArray<readonly string[]> = [
   ['Search (Ctrl+F)', 'Pins (F7)', 'Threads', ...commandRows('Message')],
   ['Emoji (F4)', 'Files (F6)', ...commandRows('Media')],
   ['Settings (Ctrl+S)', 'Theme', 'Toggle Sidebar (F2)', 'Responsive Layout (Alt+Enter)', 'Clear Chat', ...commandRows('View')],
-  ['Cycle Render Mode (r)', 'Video Focus / Grid', 'Deafen', ...commandRows('Voice')],
+  // Sysop 2026-12-02 "do it like discord": Mute, Deafen, Camera, Leave first. The camera is captured by the browser
+  // (livechat-voice.ts TO_BROWSER video:start-stream), so a telnet caller has none and the row says so.
+  [...VOICE_PANEL_ROWS, '---', 'Cycle Render Mode (r)', 'Video Focus / Grid', ...commandRows('Voice')],
 ];
 /** LIVECHAT menu-bar.ts onChatView: only the board's web /chat page (hello chatonly=1 conn=web) has a Modern / Retro view to switch to. */
 const VIEW_WITH_CHAT_VIEWS = ((v) => [...v.slice(0, 4), 'Modern Chat View', 'Retro Chat View', ...v.slice(4)])(MENU_ITEMS[4]);
@@ -203,12 +216,12 @@ function drawSideItem(c: Cells, m: Model, it: Side, row: number, col: number, wi
 }
 
 /** One sidebar box: m.side rows from..to-1 (the channel column, or the user column on the right). */
-function drawSidebar(c: Cells, m: Model, top: number, h: number, left: number, w: number, from: number, to: number, title: string): void {
+function drawSidebar(c: Cells, m: Model, top: number, h: number, left: number, w: number, from: number, to: number, title: string, reserve = 0): void {
   const p = m.pal;
   c.pen(p.ink, DEFAULT, 0);
   c.fill(top + 1, left + 1, h - 2, w - 2, 0x20);
   c.box(top, left, h, w, m.focus === FOCUS_SIDEBAR ? p.borderFocus : p.accent, title, p.accent);
-  for (let i = from; i < to && i - from < h - 2; i++) drawSideItem(c, m, m.side[i], top + 1 + i - from, left + 1, w - 2, i === m.sideSel);
+  for (let i = from; i < to && i - from < h - 2 - reserve; i++) drawSideItem(c, m, m.side[i], top + 1 + i - from, left + 1, w - 2, i === m.sideSel);
 }
 
 /** One log row on a bar: barInk on bg. `flat` also drops reverse, so an inline @name spot does not punch a hole in the bar. */
@@ -334,7 +347,17 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?:
   d.hits.add(HIT_STATUS, H - 1, 0, 1, W);
   d.hits.add(HIT_INPUT, H - 4, 0, 3, W);
   const split = users ? m.sideSplit : m.side.length;
-  if (side) { drawSidebar(c, m, side.top, side.h, side.left, side.w, 0, split, users ? 'Channels' : 'Sidebar'); d.hits.add(HIT_SIDEBAR, side.top + 1, side.left + 1, side.h - 2, side.w - 2); }
+  // The voice panel takes the left box's last rows when the channel list keeps at least three.
+  const vp = side && m.voicePanel && side.h - 2 - VOICE_PANEL_H >= 3 ? m.voicePanel : null, reserve = vp ? VOICE_PANEL_H : 0;
+  if (side) { drawSidebar(c, m, side.top, side.h, side.left, side.w, 0, split, users ? 'Channels' : 'Sidebar', reserve); d.hits.add(HIT_SIDEBAR, side.top + 1, side.left + 1, side.h - 2 - reserve, side.w - 2); }
+  if (side && vp) {
+    const top = side.top + side.h - 1 - VOICE_PANEL_H, left = side.left + 1, w = side.w - 2;
+    c.pen(p.accent, DEFAULT, 1); c.text(top, left, 'Voice Connected', w);
+    c.pen(p.grey, DEFAULT, 0); c.text(top + 1, left, roomTag(vp.room, w), w);
+    voicePanelLabels(vp).forEach((l, i) => { c.pen(i === 2 && !vp.web ? p.grey : p.ink, DEFAULT, 0); c.text(top + 2 + i, left, `[${l}]`, w); });
+    c.pen(p.ink, DEFAULT, 0);
+    d.hits.add(HIT_VOICE, top + 2, left, VOICE_PANEL_ROWS.length, w);
+  }
   if (users) { drawSidebar(c, m, users.top, users.h, users.left, users.w, split, m.side.length, 'Users'); d.hits.add(HIT_SIDEBAR, users.top + 1, users.left + 1, users.h - 2, users.w - 2, split); }
   d.ustripSide = -1;
   const us = m.userStrip, sp = users && us && us.side >= split ? users : side, at = us && sp === users ? us.side - split : us?.side ?? 0;

@@ -29,14 +29,14 @@ import { openPreview } from '../../chat/files';
 import { encodeKittyDelete, encodeKittyImage, encodeKittyPlace } from '../kitty-encode';
 import type { KittyCrop } from '../kitty-encode';
 import type { Rect } from './overlays';
-import { M_FG } from './cells';
+import { M_FG, menuWidth } from './cells';
 import { getRoom, requireMod } from '../../chat/permissions';
 import { KeyDecoder, MOUSE_OFF, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L, K_ALT_ENTER } from './keys';
 export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
 import { bareNick, HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
-import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, HIT_USTRIP, userStripFit, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, MENU_COMMAND, MENU_LABELS, mastheadFits, menuItems, menuCount } from './draw';
+import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, HIT_USTRIP, HIT_VOICE, VOICE_PANEL_ROWS, userStripFit, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, CAMERA_ROW, MENU_COMMAND, MENU_LABELS, mastheadFits, menuItems, menuCount } from './draw';
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
@@ -1338,6 +1338,7 @@ export class HubScreen implements PartylineScreen {
     }
     else if (h.id === HIT_REACT && button === 0) this.stripPress(h.dc, row, col);
     else if (h.id === HIT_USTRIP && button === 0) this.userStripPress(h.dc, row, col);
+    else if (h.id === HIT_VOICE && button === 0) this.menuAction(VOICE_PANEL_ROWS[h.dr] ?? ''); // the same path as the Voice menu rows
     else if (h.id === HIT_SCROLLBAR) {
       const sc = this.drawState.scrollAt(row);
       if (sc >= 0) m.scroll = sc;
@@ -1534,7 +1535,9 @@ export class HubScreen implements PartylineScreen {
     const { line, user = '', roomId, pick } = this.popupCtx, m = this.model;
     this.popupClose();
     m.focus = FOCUS_INPUT;
-    if (pick) { const t = `/${pick.cmd} ${pick.sigil}${item}`; if (pick.run) this.runLine(t); else this.fillInput(`${t} `); return; }
+    // The Voice row's Leave: its channel labels carry '#', so a room cannot read as Leave.
+    if (pick?.cmd === 'mic') { this.runLine(`/mic ${i + 1}`); return; } // a radio row's label is not the number /mic takes
+    if (pick) { const t = pick.cmd === 'voice join' && item === 'Leave' ? '/voice leave' : `/${pick.cmd} ${pick.sigil}${item}`; if (pick.run) this.runLine(t); else this.fillInput(`${t} `); return; }
     const n = line?.number ?? 0;
     switch (item) {
       case 'Reply': this.fillInput(`/reply ${n} `); return;
@@ -1585,7 +1588,13 @@ export class HubScreen implements PartylineScreen {
       case 'Ban User': this.runLine(`/ban ${user}`); return;
       case 'Invite': this.runLine(`/invite @${user}`); return;
       case 'Join': if (roomId !== undefined && roomId !== this.roomId) this.joinRoom(roomId); return;
-      case 'Leave': if (roomId === this.roomId) this.runLine('/leave'); else this.systemLine(`You are not in #${user}.`); return;
+      case 'Leave': // Sysop 2026-12-02: Leave on the call's channel ends the call (camera and mic) like /voice leave.
+      {
+        const inCall = roomId !== undefined && roomId === this.av.call;
+        if (inCall) this.runLine('/voice leave');
+        if (roomId === this.roomId) this.runLine('/leave'); else if (!inCall) this.systemLine(`You are not in #${user}.`);
+        return;
+      }
       default: this.systemLine(`${item} is not on Partyline yet.`);
     }
   }
@@ -1594,6 +1603,8 @@ export class HubScreen implements PartylineScreen {
   private menuChecked(label: string): boolean | undefined {
     if (label === 'Toggle Sidebar (F2)') return !this.model.sidebarHidden;
     if (label === 'Deafen') return this.av.deaf;
+    if (label === 'Mute Microphone') return this.av.muted;
+    if (label === CAMERA_ROW) return this.av.video;
     if (label === 'Responsive Layout (Alt+Enter)') return this.wide;
     switch (MENU_COMMAND.get(label)) {
       case 'sounds': return this.prefs.sounds;
@@ -1630,6 +1641,10 @@ export class HubScreen implements PartylineScreen {
       case 'Settings': this.runLine('/settings'); return;
       case 'Theme': this.runLine('/theme'); return;
       case 'Deafen': this.runLine(this.av.deaf ? '/undeafen' : '/deafen'); return;
+      // Sysop 2026-12-02 "do it like discord": the call controls are Voice menu rows over the /voice subcommands.
+      case 'Mute Microphone': this.runLine(this.av.muted ? '/voice unmute' : '/voice mute'); return;
+      case 'Camera': this.runLine(`/voice video ${this.av.video ? 'off' : 'on'}`); return;
+      case 'Leave Call': this.runLine('/voice leave'); return;
       case 'Responsive Layout': this.toggleResponsive(); return;
       case 'Clear Chat': this.runLine('/clear'); return;
       // The board relay turns the line into door:chat-view; the /chat page swaps to that view.
@@ -1650,6 +1665,8 @@ export class HubScreen implements PartylineScreen {
     if (ask) { this.promptOpen(ask, `/${name} `); return; }
     if (name === 'status') { this.choiceOpen(' Status ', 'status', '', ['online', 'away', 'busy', 'dnd']); return; }
     if (name === 'draw') { this.drawRow(); return; }
+    if (name === 'voice') { this.voiceRow(); return; }
+    if (name === 'mic') { this.micRow(); return; }
     const usage = CMD_HELP.find(([n]) => n === name)?.[3] ?? '';
     const args = usage.split(/\s+/).slice(1);
     const atOnce = args.every((a) => a.startsWith('['));
@@ -1670,9 +1687,13 @@ export class HubScreen implements PartylineScreen {
     else if (k === 8 || k === 127) o.prompt = o.prompt.slice(0, -1);
     else if (k >= 0x20 && k < K_UP && o.prompt.length < 200) o.prompt += ch;
   }
-  /** A pick list of fixed words (or rooms) that runs `/cmd <sigil><word>`; the same popup the user and channel lists use. */
+  /**
+   * A pick list of fixed words (or rooms) that runs `/cmd <sigil><word>`; the same popup the user and channel lists use.
+   * Sysop 2026-12-02 ("should open centered not in the lower left"): a menu row's dialog is centred as Cells.modal centres one.
+   */
   private choiceOpen(title: string, cmd: string, sigil: string, items: string[]): void {
-    this.popupOpen(items, Math.max(1, this.cells.rows - items.length - 6), 1, { pick: { cmd, sigil, run: true } });
+    const w = menuWidth(items, title), h = items.length + 2;
+    this.popupOpen(items, Math.max(0, (this.cells.rows - h) >> 1), Math.max(0, (this.cells.cols - w) >> 1), { pick: { cmd, sigil, run: true } });
     if (this.model.popup) this.model.popup.title = title;
   }
   /** The Draw row: the canvas in an art room, else a pick list of the art channels (bare /draw only prints its usage). */
@@ -1682,6 +1703,30 @@ export class HubScreen implements PartylineScreen {
     const art = rooms.filter((r) => r.kind === 'art').map((r) => r.name);
     if (art.length === 0) { this.systemLine('No art channels yet: create one with Chat > Create a new channel, kind Art.'); return; }
     this.choiceOpen(' Art Channel ', 'draw', '#', art);
+  }
+
+  /**
+   * Sysop 2026-12-02 (LIVECHAT's row runs a bare /voice, which prints its usage): the Voice row picks a voice channel
+   * to join, plus Leave while in a call; with neither it runs /voice as LIVECHAT does.
+   */
+  private voiceRow(): void {
+    const rooms = this.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? [];
+    const items = rooms.filter((r) => r.kind === 'voice' && r.id !== this.av.call).map((r) => `#${r.name}`);
+    if (this.av.call) items.push('Leave');
+    if (items.length === 0) { this.runLine('/voice'); return; }
+    this.choiceOpen(' Voice Channel ', 'voice join', '', items);
+  }
+
+  /**
+   * Sysop 2026-12-02 ("needs a proper dialog with radiobuttons"): the microphone row opens a pick list with one
+   * radio row per microphone the browser reported, the one in use marked and selected; picking runs /mic <number>.
+   * With none reported it runs /mic, which says so (LIVECHAT commands/mic.ts renderMicList).
+   */
+  private micRow(): void {
+    const { mics, mic } = this.av;
+    if (mics.length === 0) { this.runLine('/mic'); return; }
+    this.choiceOpen(' Microphone ', 'mic', '', mics.map((x) => `(${x.deviceId === mic ? '*' : ' '}) ${x.label.slice(0, 50)}`));
+    if (this.model.popup) this.model.popup.sel = Math.max(0, mics.findIndex((x) => x.deviceId === mic));
   }
 
   /** LIVECHAT voice-channel-ux.ts cycleRenderMode: ascii, color, halfblock, braille; a local choice for the webcam tiles. */
@@ -1935,6 +1980,8 @@ export class HubScreen implements PartylineScreen {
     if (this.model.typing.length > 0) this.model.typingTime = stamp(Math.floor(Date.now() / 1000));
     // The Voice menu shows only in a call: leaving voice closes it if it is open.
     if (this.model.inCall !== (this.av.call !== '')) { this.model.inCall = !this.model.inCall; if (!this.model.inCall && this.model.menu >= menuCount(false)) { this.model.menu = -1; this.model.focus = FOCUS_INPUT; } }
+    const av = this.av;
+    this.model.voicePanel = av.call === '' ? null : { room: this.model.side.find((s) => s.id === av.call)?.label ?? '', muted: av.muted, deaf: av.deaf, video: av.video, web: this.info.hello.conn === 'web' };
     const onCanvas = this.canvas.on && this.over.modal === MODAL_NONE; // lc_draw: the canvas instead of the chat while drawing
     if (!onCanvas) this.userStripNow();
     const { cr, cc } = onCanvas ? this.canvas.render(this.cells, this.drawState) : draw(this.cells, this.model, this.drawState, this.over, (r) => this.menuChecked(r));

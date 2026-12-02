@@ -15,7 +15,7 @@ import { emitEvent } from './events';
 import { getRoom } from './permissions';
 import type { RoomRec } from './permissions';
 import type { ChatCtx } from './sessions';
-import { requireMemberOf, str } from './store';
+import { joinRoom, requireMemberOf, str } from './store';
 import type { Body } from './store';
 import { AudioRelay } from './voice-relay';
 
@@ -89,6 +89,8 @@ export function voiceMembers(db: Database.Database, ctx: ChatCtx, id: string): {
 
 /** POST /rooms/:id/voice/join: leaves any other call first, as LIVECHAT's join does. */
 export function joinVoice(db: Database.Database, ctx: ChatCtx, id: string, b: Body): { members: VoiceView[] } {
+  // Sysop 2026-12-02: picking a voice channel joins it; joinRoom keeps the board, ban and invite checks.
+  joinRoom(db, ctx, id);
   const room = voiceRoom(db, ctx, id);
   const now = Date.now();
   for (const [other, call] of calls) if (other !== room.id && call.has(ctx.user)) drop(db, other, ctx.user);
