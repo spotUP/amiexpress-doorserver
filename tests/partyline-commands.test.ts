@@ -180,7 +180,7 @@ describe('hub screen commands', () => {
     type('/events doors'); expect(last()).toBe('Door activity events: OFF');
     type('/events off'); expect(last()).toBe('All BBS events disabled');
     type('/events nope'); expect(last()).toBe('Valid types: logins, files, doors, messages, announcements, on, off');
-    for (const w of ['files', 'file', 'share']) { type('/' + w); expect(last()).toBe('file sharing is not enabled on this hub'); }
+    for (const w of ['files', 'file', 'share']) { type('/' + w); expect(last()).toBe('file sharing is not enabled on this Partyline'); }
     type('/sounds'); expect(last()).toBe('Error: Usage: /sounds on|off');
     type('/sounds off'); expect(last()).toBe('Sounds disabled');
     type('/settings'); expect(screen.over.settings).toBe(true); // LIVECHAT: /settings opens the Settings panel
@@ -383,7 +383,7 @@ describe('hub screen commands', () => {
     expect(last()).toBe('amy shared a video: clip.mp4 (watch in web chat)  #3 [VIDEO] clip.mp4');
     type('/picture 4'); expect(last()).toBe('No file 4 (1-3)');
     type('/view 2'); expect(last()).toBe('That file is not a picture');
-    type('/view 1'); expect(last()).toBe('File sharing is off on this hub');
+    type('/view 1'); expect(last()).toBe('File sharing is off on this Partyline');
   });
 
   it('upload needs a room first (tests/partyline-media.test.ts covers the transfer)', () => {

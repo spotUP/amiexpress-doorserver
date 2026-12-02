@@ -38,7 +38,7 @@ function drawViewTyped(s: HubScreen, cmd: string, rest: string): void {
   if (n < 1 || n > files.length) { s.systemLine(files.length > 0 ? `No file ${n} (1-${files.length})` : 'No files shared yet this session'); return; }
   const f = files[n - 1];
   if (f.kind !== 'image') { s.systemLine('That file is not a picture'); return; }
-  if (!s.filesDir) { s.systemLine('File sharing is off on this hub'); return; }
+  if (!s.filesDir) { s.systemLine('File sharing is off on this Partyline'); return; }
   if (s.info.hello.kitty) { s.viewKittyOpen(f.id, f.name); return; }
   {
     const pv = s.tryRun(false, (db, ctx) => openPreview(db, s.filesDir, ctx, f.id, 'rgb', 60, 20));

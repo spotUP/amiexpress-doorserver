@@ -516,7 +516,7 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     const out = runAs(req, (db, ctx) => files.uploadChunk(db, filesDir, ctx, p(req, 'id'), offset, raw));
     if (out.ok) res.json({ received: out.received });
     else if ('conflict' in out) res.status(409).json({ error: 'conflict', detail: 'offset does not match what was received', received: out.received });
-    else res.status(507).json({ error: 'quota', detail: 'the hub could not store the chunk; the upload was cancelled' });
+    else res.status(507).json({ error: 'quota', detail: 'Partyline could not store the chunk; the upload was cancelled' });
   });
   router.post('/files/:id/finish', (req: Request, res: Response) => {
     try {

@@ -93,7 +93,7 @@ export function filesAndDrawing(h: FilesHost): {
     // LC's Share File: the path is the file manager's pick; only its base name counts, and only inside the caller's directory.
     'file:share': (d) => {
       const dir = h.filesDir;
-      if (!dir) return refuse('File sharing is not enabled on this hub.');
+      if (!dir) return refuse('File sharing is not enabled on this Partyline.');
       const room = h.room();
       if (!room) return refuse('Join a chat room first.');
       const name = path.posix.basename(h.str(d, 'path'));
@@ -136,7 +136,7 @@ export function filesAndDrawing(h: FilesHost): {
       const room = h.room();
       if (!room) return refuse('Join a chat room first.');
       if (h.uploadMode === 'none' || !h.ctrl) return refuse(UPLOAD_NOT_HERE);
-      if (!h.filesDir) return refuse('File sharing is not enabled on this hub.');
+      if (!h.filesDir) return refuse('File sharing is not enabled on this Partyline.');
       if (waitingSince && Date.now() - waitingSince < UPLOAD_WAIT_MS) return refuse('An upload is already waiting.');
       waitingSince = Date.now();
       h.ctrl(`upload ${room.id} ${CHAT_LIMITS.videoMaxBytes} any ${h.uploadMode}`);

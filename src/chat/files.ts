@@ -65,7 +65,7 @@ export interface FileRow {
 }
 
 function needDir(dir: string | null): string {
-  if (!dir) throw new SurfaceError('files_disabled', 503, 'file sharing is not enabled on this hub');
+  if (!dir) throw new SurfaceError('files_disabled', 503, 'file sharing is not enabled on this Partyline');
   return dir;
 }
 
@@ -199,7 +199,7 @@ function beginIn(db: Database.Database, d: string, ctx: ChatCtx, roomId: string 
     throw new SurfaceError('conflict', 409, 'finish or cancel your current upload in this room or thread first');
   }
   const used = (db.prepare("SELECT COALESCE(SUM(size), 0) AS n FROM chat_files WHERE status IN ('uploading','ready')").get() as { n: number }).n;
-  if (used + size > CHAT_LIMITS.hubFileBytesMax) throw new SurfaceError('quota', 507, 'the hub file store is full');
+  if (used + size > CHAT_LIMITS.hubFileBytesMax) throw new SurfaceError('quota', 507, 'the Partyline file store is full');
 
   try {
     charge(quotaCharges(ctx, size));
@@ -405,7 +405,7 @@ export interface FileListRow extends FileRow {
 }
 
 export function listFiles(db: Database.Database, ctx: ChatCtx, roomId: string, dirConfigured: boolean): FileListRow[] {
-  if (!dirConfigured) throw new SurfaceError('files_disabled', 503, 'file sharing is not enabled on this hub');
+  if (!dirConfigured) throw new SurfaceError('files_disabled', 503, 'file sharing is not enabled on this Partyline');
   const room = getRoom(db, roomId);
   if (!ctx.admin) requireMemberOf(db, room.id, ctx);
   const rows = db
