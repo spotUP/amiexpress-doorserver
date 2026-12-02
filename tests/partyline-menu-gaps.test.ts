@@ -10,7 +10,7 @@ import { createSession, _stopChatSweepersForTests } from '../src/chat/sessions';
 import * as store from '../src/chat/store';
 import { chatScreen } from '../src/partyline/ui/screen';
 import { FOCUS_SIDEBAR, SIDE_USER, newSide } from '../src/partyline/ui/model';
-import { MENU_COMMAND, MENU_ITEMS, MENU_LABELS, checkRow, commandLabel } from '../src/partyline/ui/draw';
+import { MENU_COMMAND, MENU_ITEMS, MENU_LABELS, checkRow, commandLabel, menuItems } from '../src/partyline/ui/draw';
 import type { HubScreen } from '../src/partyline/ui/screen';
 import type { ScreenInfo } from '../src/partyline/session';
 
@@ -45,6 +45,22 @@ describe('hub screen: LIVECHAT menus, render mode and context menus', () => {
     expect(MENU_ITEMS[5]).toEqual(expect.arrayContaining(voice));
     for (const r of voice) expect(MENU_ITEMS.filter((it) => it.includes(r))).toHaveLength(1); // each row lives once
     for (const m of [0, 2, 3, 4]) expect(MENU_ITEMS[m]).toContain('---');
+  });
+
+  it('View offers Modern / Retro Chat View on the web /chat page only, and the row sends chat-view to the board', () => {
+    expect(screen.model.chatView).toBe(false); // the board's door list or telnet: no view to switch to
+    expect(menuItems(4, false)).not.toContain('Modern Chat View');
+    const chat = loadChatConfig();
+    const sid = withAchievementsDb(fx.ach, (db) => createSession(db, chat, fx.boardId, { handle: 'amy', sysop: false, client: 'test' }).sid);
+    const ctrl = jest.fn();
+    const hello = { cols: 80, rows: 25, mouse: true, chatOnly: true, conn: 'web' } as ScreenInfo['hello'];
+    const web = chatScreen(fx.ach, chat)({ sid, user: 'amy', boardId: fx.boardId, hello, markDirty: () => undefined, quit: () => undefined, ctrl }) as HubScreen;
+    try {
+      expect(web.model.chatView).toBe(true);
+      expect(menuItems(4, true)).toEqual(expect.arrayContaining(['Modern Chat View', 'Retro Chat View']));
+      (web as unknown as Inner).menuAction('Retro Chat View');
+      expect(ctrl).toHaveBeenCalledWith('chat-view retro');
+    } finally { web.close(); }
   });
 
   it('a command row runs a no-argument command and Up/Down skip separators', () => {

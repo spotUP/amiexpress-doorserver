@@ -35,7 +35,7 @@ export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_
 import { bareNick, HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
-import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, HIT_USTRIP, userStripFit, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits, menuCount } from './draw';
+import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, HIT_USTRIP, userStripFit, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, MENU_COMMAND, MENU_LABELS, mastheadFits, menuItems, menuCount } from './draw';
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
@@ -137,6 +137,7 @@ export class HubScreen implements PartylineScreen {
     this.model.setSelf(info.user);
     this.utf8 = info.hello.charset === 'utf8';
     this.wide = info.hello.wide === true;
+    this.model.chatView = info.hello.chatOnly === true && info.hello.conn === 'web';
     this.cursor = withAchievementsDb(ach, (db) => headSeq(db));
     this.firstRoom();
     this.prefsLoad();
@@ -1227,7 +1228,7 @@ export class HubScreen implements PartylineScreen {
       if (m.menu >= 0 && h.id === HIT_MENU) {
         const k = MENU_COL.findIndex((c, i) => col >= c && col < c + MENU_LABELS[i].length);
         if (k >= 0 && k !== m.menu) { m.menu = k; m.menuSel = 0; }
-      } else if (m.menu >= 0 && h.id === HIT_DROPDOWN && MENU_ITEMS[m.menu][h.dr] !== '---') m.menuSel = h.dr;
+      } else if (m.menu >= 0 && h.id === HIT_DROPDOWN && menuItems(m.menu, m.chatView)[h.dr] !== '---') m.menuSel = h.dr;
       else if (m.popup && h.id === HIT_POPUP && m.popup.items[h.dr] !== '---') m.popup.sel = h.dr;
       return;
     }
@@ -1298,8 +1299,8 @@ export class HubScreen implements PartylineScreen {
       const k = MENU_COL.findIndex((c, i) => col >= c && col < c + MENU_LABELS[i].length);
       if (k >= 0) { m.menu = k; m.menuSel = 0; m.focus = FOCUS_MENU; return; }
     }
-    if (h.id === HIT_DROPDOWN && m.menu >= 0 && h.dr < MENU_ITEMS[m.menu].length) {
-      const it = MENU_ITEMS[m.menu][h.dr];
+    if (h.id === HIT_DROPDOWN && m.menu >= 0 && h.dr < menuItems(m.menu, m.chatView).length) {
+      const it = menuItems(m.menu, m.chatView)[h.dr];
       if (it === '---') return;
       m.menu = -1; m.focus = FOCUS_INPUT;
       this.menuAction(it);
@@ -1403,11 +1404,11 @@ export class HubScreen implements PartylineScreen {
     if (m.menu < 0) m.menu = 0;
     if (k === K_LEFT || k === K_RIGHT) { m.menu = (m.menu + (k === K_LEFT ? n - 1 : 1)) % n; m.menuSel = 0; return true; }
     if (k === K_UP || k === K_DOWN) {
-      const it = MENU_ITEMS[m.menu], c = it.length;
+      const it = menuItems(m.menu, m.chatView), c = it.length;
       do m.menuSel = (m.menuSel + (k === K_UP ? c - 1 : 1)) % c; while (it[m.menuSel] === '---');
       return true;
     }
-    if (k === K_ENTER) { const it = MENU_ITEMS[m.menu][m.menuSel]; m.menu = -1; m.focus = FOCUS_INPUT; this.menuAction(it); return true; }
+    if (k === K_ENTER) { const it = menuItems(m.menu, m.chatView)[m.menuSel]; m.menu = -1; m.focus = FOCUS_INPUT; this.menuAction(it); return true; }
     if (k === K_ESC) { m.menu = -1; m.focus = FOCUS_INPUT; return true; }
     return false;
   }
@@ -1615,6 +1616,9 @@ export class HubScreen implements PartylineScreen {
       case 'Deafen': this.runLine(this.av.deaf ? '/undeafen' : '/deafen'); return;
       case 'Responsive Layout': this.toggleResponsive(); return;
       case 'Clear Chat': this.runLine('/clear'); return;
+      // The board relay turns the line into door:chat-view; the /chat page swaps to that view.
+      case 'Modern Chat View': this.info.ctrl?.('chat-view modern'); return;
+      case 'Retro Chat View': this.info.ctrl?.('chat-view retro'); return;
       case 'About': this.runLine('/about'); return;
       case 'Quit': this.key(17); return;
     }

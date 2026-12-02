@@ -89,6 +89,10 @@ export const MENU_ITEMS: ReadonlyArray<readonly string[]> = [
   ['Settings (Ctrl+S)', 'Theme', 'Toggle Sidebar (F2)', 'Responsive Layout (Alt+Enter)', 'Clear Chat', ...commandRows('View')],
   ['Cycle Render Mode (r)', 'Video Focus / Grid', 'Deafen', ...commandRows('Voice')],
 ];
+/** LIVECHAT menu-bar.ts onChatView: only the board's web /chat page (hello chatonly=1 conn=web) has a Modern / Retro view to switch to. */
+const VIEW_WITH_CHAT_VIEWS = ((v) => [...v.slice(0, 4), 'Modern Chat View', 'Retro Chat View', ...v.slice(4)])(MENU_ITEMS[4]);
+/** Menu i's rows for this caller: MENU_ITEMS, plus the chat-view rows under View on /chat. */
+export const menuItems = (i: number, chatView: boolean): readonly string[] => (i === 4 && chatView ? VIEW_WITH_CHAT_VIEWS : MENU_ITEMS[i]);
 /** Sysop 2026-12-02: an on/off row reads "[X] Sidebar (F2)" / "[ ] Deafen"; "Toggle " drops, the key hint stays. */
 export function checkRow(label: string, on: boolean): string {
   const t = label.replace(/^Toggle /, '');
@@ -345,10 +349,11 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?:
   c.bar(H - 1, 0, W, `@${m.handle.slice(0, 30)} | Node ${m.node} | ${roomTag(m.room, 40)} | [L] [*] | F1:Help F4:Emoji`, p.ink, DEFAULT, 0);
   if (m.menu >= 0) {
     c.pen(p.ink, DEFAULT, 0);
-    const rows = MENU_ITEMS[m.menu].map((r) => { const on = check?.(r); return on === undefined ? r : checkRow(r, on); });
+    const items = menuItems(m.menu, m.chatView);
+    const rows = items.map((r) => { const on = check?.(r); return on === undefined ? r : checkRow(r, on); });
     const mw = c.menu(1, MENU_COL[m.menu] - 1, rows, m.menuSel, p.accent, p.ink, p.accent);
-    d.hits.add(HIT_DROPDOWN, 2, MENU_COL[m.menu], MENU_ITEMS[m.menu].length, mw - 2);
-    cover(d, 1, MENU_COL[m.menu] - 1, MENU_ITEMS[m.menu].length + 2, mw);
+    d.hits.add(HIT_DROPDOWN, 2, MENU_COL[m.menu], items.length, mw - 2);
+    cover(d, 1, MENU_COL[m.menu] - 1, items.length + 2, mw);
   }
   if (m.popup) { // LIVECHAT showContextMenu: clamped on screen like scm's mx/my
     const pu = m.popup, wd = menuWidth(pu.items, pu.title ?? null);

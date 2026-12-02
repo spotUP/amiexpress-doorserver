@@ -124,6 +124,8 @@ export class Model {
   cols: number; rows: number;
   handle = ''; room = ''; paneLabel = ''; node = 1;
   focus = FOCUS_INPUT; menu = -1; menuSel = 0;
+  /** The View menu offers Modern / Retro Chat View (draw.ts menuItems): the board's web /chat page only. */
+  chatView = false;
   /** The caller is in a voice/video call (the screen copies it each frame): the menu bar shows the Voice menu only then. */
   inCall = false;
   lines: Line[] = []; linesGen = 0;
