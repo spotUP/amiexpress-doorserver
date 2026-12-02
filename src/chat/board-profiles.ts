@@ -92,6 +92,22 @@ export function recordBoardSysop(db: Database.Database, board: string, bbsUser: 
   db.prepare('UPDATE chat_board_profiles SET sysop_bbs_user = ? WHERE owner_board = ? AND sysop_bbs_user <> ?').run(bbsUser.trim(), board, bbsUser.trim());
 }
 
+/**
+ * Accounts (lower-case handles) linked to a board's recorded sysop BBS user. A board-less
+ * account session (web /chat login) carries sysop=0, so this is how it still reads as a sysop
+ * (sysop 2026-12-02: spot listed under USERS).
+ */
+export function boardSysopHandles(db: Database.Database): Set<string> {
+  ensureTable(db);
+  const rows = db.prepare("SELECT owner_board, sysop_bbs_user FROM chat_board_profiles WHERE sysop_bbs_user <> ''").all() as { owner_board: string; sysop_bbs_user: string }[];
+  const out = new Set<string>();
+  for (const r of rows) {
+    const acct = linkedAccount(db, r.owner_board, r.sysop_bbs_user);
+    if (acct) out.add(acct.handle.toLowerCase());
+  }
+  return out;
+}
+
 /** A global admin edits any board; the hub board is admin-only; else the board's sysop account or a sysop session of the board. */
 export function canEditProfile(db: Database.Database, ctx: ChatCtx, board: string): boolean {
   if (ctx.admin) return true;

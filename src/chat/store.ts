@@ -21,6 +21,7 @@ import type { RoomRec } from './permissions';
 import { permsOf } from './roles';
 import { removeRoomFiles } from './files';
 import { postStatus } from './board-rooms';
+import { boardSysopHandles } from './board-profiles';
 import { newId, splitUser, validHandle } from './sessions';
 import { canSeeBoard, visibleBoards } from './servers';
 import type { ChatCtx } from './sessions';
@@ -259,6 +260,7 @@ export function roomMembers(db: Database.Database, ctx: ChatCtx, id: string): { 
     .filter((r) => !inRoom.has(r.user.toLowerCase()))
     .map((r) => ({ user: r.user, sysop: 0 }));
   const pres = presenceMap(db);
+  const boardSysops = boardSysopHandles(db);
   const lastActiveOf = db.prepare('SELECT last_active FROM chat_memberships WHERE user = ? AND room_id = ?');
   const now = nowSec();
   const windowSec = activeWindowSeconds(db);
@@ -267,7 +269,7 @@ export function roomMembers(db: Database.Database, ctx: ChatCtx, id: string): { 
     const lastActive = (lastActiveOf.get(r.user, id) as { last_active: number } | undefined)?.last_active ?? 0;
     return {
       user: r.user,
-      sysop: r.sysop === 1,
+      sysop: r.sysop === 1 || boardSysops.has(r.user.toLowerCase()),
       op: isOp(db, id, r.user) || room.owner_user.toLowerCase() === r.user.toLowerCase(),
       ...(pres.get(r.user.toLowerCase()) ?? { status: connected ? 'online' : 'away', statusText: '' }),
       active: connected && lastActive > 0 && now - lastActive <= windowSec,
@@ -286,6 +288,7 @@ export function doorRoster(db: Database.Database, id: string, name: (user: strin
 export function whoRows(db: Database.Database, ctx: ChatCtx): { user: string; room: string; sysop: boolean; idle: number; status: string; statusText: string }[] {
   const now = nowSec();
   const pres = presenceMap(db);
+  const boardSysops = boardSysopHandles(db);
   const rows = db
     .prepare(
       `SELECT s.user, s.sysop, s.last_seen, r.name, r.visibility, r.id AS rid FROM chat_sessions s
@@ -297,7 +300,7 @@ export function whoRows(db: Database.Database, ctx: ChatCtx): { user: string; ro
   return rows.map((r) => ({
     user: r.user,
     room: r.name && (r.visibility === 'public' || ctx.admin || (r.rid !== null && isMember(db, r.rid, ctx.user))) ? r.name : '',
-    sysop: r.sysop === 1,
+    sysop: r.sysop === 1 || boardSysops.has(r.user.toLowerCase()),
     idle: Math.max(0, now - r.last_seen),
     ...presenceFrom(pres, r.user),
   }));

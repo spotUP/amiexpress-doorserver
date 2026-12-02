@@ -23,7 +23,7 @@ const accountSid = async (handle: string): Promise<{ sid: string; auth: string }
   const auth = `Account ${tok}`;
   return { sid: (await request(fx.app).post('/chat/v1/sessions').set('Authorization', auth).send({})).body.sid as string, auth };
 };
-const call = (method: 'get' | 'put' | 'delete', path: string, s: { sid: string; auth: string }) =>
+const call = (method: 'get' | 'post' | 'put' | 'delete', path: string, s: { sid: string; auth: string }) =>
   request(fx.app)[method](`/chat/v1${path}`).set('Authorization', s.auth).set('X-Chat-Session', s.sid);
 
 const png = (w: number, h: number): Buffer => {
@@ -55,6 +55,24 @@ describe('board profiles', () => {
     expect(img.status).toBe(200);
     const out = PNG.sync.read(img.body as Buffer);
     expect([out.width, out.height]).toEqual([128, 128]);
+  });
+
+  it('the board sysop account reads as sysop in members.txt and who.txt from a board-less /chat login', async () => {
+    // sysop 2026-12-02: spot logged into /chat with his account (board '') and was listed under USERS.
+    const sys = await accountSid('Sysop');
+    const db = fx.openAchievements();
+    try { linkAccount(db, fx.boardId, 'Johan', accountByHandle(db, 'Sysop')!); } finally { db.close(); }
+    await request(fx.app).post('/chat/v1/sessions').set('Authorization', fx.auth).send({ bbs_user: 'Johan', board_sysop: 'Johan' });
+    const plain = await accountSid('Plain');
+    const room = (await call('post', '/rooms', sys).send({ name: 'lobby' })).body.id as string;
+    await call('post', `/rooms/${room}/join`, sys);
+    await call('post', `/rooms/${room}/join`, plain);
+    const rows = (t: string): string[][] => t.split('\r\n').filter((l) => l !== '').slice(1).map((l) => l.split('|'));
+    const members = rows((await call('get', `/rooms/${room}/members.txt`, plain)).text);
+    expect(members.find((r) => r[0] === 'Sysop')?.[1]).toBe('1');
+    expect(members.find((r) => r[0] === 'Plain')?.[1]).toBe('0');
+    const who = rows((await call('get', '/who.txt', plain)).text);
+    expect(who.find((r) => r[0] === 'Sysop')?.[2]).toBe('1');
   });
 
   it('a global admin edits any board, the hub board included', async () => {
