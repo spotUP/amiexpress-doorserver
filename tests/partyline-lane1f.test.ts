@@ -109,7 +109,7 @@ describe('hub screen lane 1f: Create Channel form, pick lists, stored theme', ()
     expect(screen.model.popup?.items).toEqual(['#uprough', 'far']);
     expect(screen.model.popup?.title).toBe(' Channel ');
     esc();
-    screen.model.side.push(newSide(SIDE_USER, false, 'carol'));
+    screen.model.atNames.push('carol'); // /d lists the room's members (5374516), not sidebar rows
     key('/d'); esc(); key('\r');
     expect(screen.model.popup?.items).toContain('carol');
     expect(screen.model.popup?.title).toBe(' User ');
