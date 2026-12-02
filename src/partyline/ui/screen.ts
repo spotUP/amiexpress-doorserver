@@ -1651,9 +1651,10 @@ export class HubScreen implements PartylineScreen {
       case 'Files': this.runLine('/files'); return;
       case 'Pins': this.runLine('/pinned'); return;
       case 'Search': this.searchOpen(); return;
-      case 'Threads': this.runLine('/threads'); return;
+      // LIVECHAT server.ts onThreads: a hint line (there is no /threads; LIVECHAT's text named it, the hub names /thread).
+      case 'Threads': this.systemLine('Threads: reply on any message, or type /thread <number> to open its thread view.'); return;
       case 'Settings': this.runLine('/settings'); return;
-      case 'Theme': this.runLine('/theme'); return;
+      case 'Theme': this.themeOpen(); return; // LIVECHAT server.ts onTheme: openThemeMenu
       case 'Deafen': this.runLine(this.av.deaf ? '/undeafen' : '/deafen'); return;
       // Sysop 2026-12-02 "do it like discord": the call controls are Voice menu rows over the /voice subcommands.
       case 'Mute Microphone': this.runLine(this.av.muted ? '/voice unmute' : '/voice mute'); return;
@@ -1664,7 +1665,8 @@ export class HubScreen implements PartylineScreen {
       // The board relay turns the line into door:chat-view; the /chat page swaps to that view.
       case 'Modern Chat View': this.info.ctrl?.('chat-view modern'); return;
       case 'Retro Chat View': this.info.ctrl?.('chat-view retro'); return;
-      case 'About': this.runLine('/about'); return;
+      // LIVECHAT server.ts onAbout text; sysop 2026-12-02: shown in the message dialog (OK/Enter/Esc/click close), not as a chat line.
+      case 'About': o.modal = MODAL_MESSAGE; o.modalTitle = 'About Partyline'; o.modalText = 'Partyline \u2014 AmiExpress multi-user chat. Real-time text, voice, video, drawing channels.'; return;
       case 'Quit': this.key(17); return;
     }
   }

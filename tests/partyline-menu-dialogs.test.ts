@@ -10,7 +10,7 @@ import { createSession, _stopChatSweepersForTests } from '../src/chat/sessions';
 import * as store from '../src/chat/store';
 import { chatScreen } from '../src/partyline/ui/screen';
 import { SIDE_USER, newSide } from '../src/partyline/ui/model';
-import { MODAL_NONE, MODAL_PROMPT } from '../src/partyline/ui/overlays';
+import { MODAL_MESSAGE, MODAL_NONE, MODAL_PROMPT } from '../src/partyline/ui/overlays';
 import { MENU_COMMAND, MENU_ITEMS, HIT_VOICE } from '../src/partyline/ui/draw';
 import { menuWidth } from '../src/partyline/ui/cells';
 import type { HubScreen } from '../src/partyline/ui/screen';
@@ -187,5 +187,26 @@ describe('hub screen: menu rows that need an argument open a dialog', () => {
     expect(over().modal).toBe(MODAL_PROMPT);
     send('likes demos'); send('\r');
     expect(run).toHaveBeenCalledWith('/note alice@UPROUGH likes demos');
+  });
+  // Sysop 2026-12-02: About is a dialog, Theme and Threads are not dead rows.
+  it('About opens the message dialog with the LIVECHAT about text and Esc closes it', () => {
+    const lines = screen.model.lines.length;
+    inner().menuAction('About');
+    const o = screen as unknown as { over: { modal: number; modalTitle: string; modalText: string } };
+    expect(o.over.modal).toBe(MODAL_MESSAGE);
+    expect(o.over.modalTitle).toBe('About Partyline');
+    expect(o.over.modalText).toMatch(/^Partyline \u2014 AmiExpress multi-user chat/);
+    expect(screen.model.lines.length).toBe(lines);
+    send('\x1b'); expect(over().modal).toBe(MODAL_NONE);
+  });
+
+  it('Theme opens the theme picker and Threads prints the thread hint, never Unknown command', () => {
+    const text = (): string => JSON.stringify(screen.model.lines);
+    inner().menuAction('Theme');
+    expect((screen as unknown as { over: { theme: boolean } }).over.theme).toBe(true);
+    send('\x1b');
+    inner().menuAction('Threads');
+    expect(text()).toMatch(/\/thread <number>/);
+    expect(text()).not.toMatch(/Unknown command/i);
   });
 });
