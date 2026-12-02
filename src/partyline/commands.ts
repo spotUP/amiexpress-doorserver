@@ -507,11 +507,11 @@ function eventsTyped(s: HubScreen, rest: string): void {
   s.systemLine(`${row[2]}: ${onOff(ev[row[0]])}`);
 }
 
-/** sounds_typed: /sounds on|off. */
+/** sounds_typed: /sounds [on|off]; bare toggles, as the View menu's "Toggle sound notifications" row runs it with no argument. */
 function soundsTyped(s: HubScreen, rest: string): void {
   const w = firstWord(rest).toLowerCase();
-  if (w !== 'on' && w !== 'off') { s.systemLine('Error: Usage: /sounds on|off'); return; }
-  s.prefs.sounds = w === 'on';
+  if (w !== '' && w !== 'on' && w !== 'off') { s.systemLine('Error: Usage: /sounds [on|off]'); return; }
+  s.prefs.sounds = w === '' ? !s.prefs.sounds : w === 'on';
   s.prefsSave();
   s.systemLine(s.prefs.sounds ? 'Sounds enabled' : 'Sounds disabled');
 }

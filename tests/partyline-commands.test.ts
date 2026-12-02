@@ -181,7 +181,10 @@ describe('hub screen commands', () => {
     type('/events off'); expect(last()).toBe('All BBS events disabled');
     type('/events nope'); expect(last()).toBe('Valid types: logins, files, doors, messages, announcements, on, off');
     for (const w of ['files', 'file', 'share']) { type('/' + w); expect(last()).toBe('file sharing is not enabled on this Partyline'); }
-    type('/sounds'); expect(last()).toBe('Error: Usage: /sounds on|off');
+    // The View menu's "Toggle sound notifications" row runs bare /sounds: it toggles, never the usage error (sysop 2026-12-02).
+    type('/sounds'); expect(last()).toBe('Sounds disabled');
+    type('/sounds'); expect(last()).toBe('Sounds enabled');
+    type('/sounds loud'); expect(last()).toBe('Error: Usage: /sounds [on|off]');
     type('/sounds off'); expect(last()).toBe('Sounds disabled');
     type('/settings'); expect(screen.over.settings).toBe(true); // LIVECHAT: /settings opens the Settings panel
     screen.input(Buffer.from('\x1b\x1b', 'latin1')); expect(screen.over.settings).toBe(false);
