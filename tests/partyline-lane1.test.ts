@@ -123,6 +123,17 @@ describe('hub screen lane 1: LIVECHAT input, menus, sidebar and function keys', 
     expect(screen.model.input).toBe('hi @bob');
   });
 
+  it('Tab completes @name with the channel collapsed and the sidebar hidden: the names are the room members, not sidebar rows', () => {
+    screen.expanded.set(screen.roomId, false);
+    screen.fillSidebar(); // as the Collapse menu entry does
+    send('\x1bOQ'); // F2 hides the sidebar
+    expect(screen.model.side.some((s) => s.kind === SIDE_USER)).toBe(false);
+    fill('hi @b');
+    send('\t');
+    expect(screen.model.input).toBe('hi @bob');
+    expect(screen.model.focus).toBe(FOCUS_INPUT);
+  });
+
   it('Tab after "/msg @b" completes the nick; "/msg b" with no @ moves focus, as LIVECHAT _tryTabComplete does', () => {
     fill('/msg @b');
     send('\t');

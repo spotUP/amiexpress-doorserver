@@ -666,6 +666,7 @@ export class HubScreen implements PartylineScreen {
     }
     const same = (a: typeof side, b: typeof m.side): boolean =>
       a.length === b.length && a.every((s, i) => s.kind === b[i].kind && s.label === b[i].label && s.unread === b[i].unread && s.joined === b[i].joined && s.note === b[i].note && s.status === b[i].status && s.open === b[i].open);
+    m.atNames = data.users.map((u) => u.user.split('@')[0]!); // before the early return: a collapsed channel's users still change
     if (same(side, m.side)) return;
     m.side = side;
     m.sideSel = Math.max(0, side.findIndex((s) => `${s.kind}:${s.label}` === selKey));
@@ -1383,7 +1384,7 @@ export class HubScreen implements PartylineScreen {
     if (next === FOCUS_SIDEBAR && m.side[m.sideSel]?.kind !== SIDE_ROOM && m.side[m.sideSel]?.kind !== SIDE_USER) { m.sideSel = -1; this.sideMove(1); if (m.sideSel < 0) m.sideSel = 0; }
   }
 
-  private userNames(): string[] { return this.model.side.filter((s) => s.kind === SIDE_USER).map((s) => s.label); }
+  private userNames(): string[] { return this.model.atNames; }
 
   /** LIVECHAT menu bar keys: Left/Right change menu, Up/Down the row, Enter runs it, Esc closes. */
   private menuKey(k: number): boolean {

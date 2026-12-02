@@ -303,7 +303,7 @@ function drawInput(c: Cells, m: Model, d: DrawState): { cr: number; cc: number }
   }
   if (m.focus === FOCUS_INPUT && m.inputCur === m.input.length && m.input[0] !== '/' && vis.length - from < room) {
     // LIVECHAT atGhostTail: the rest of the first @name match, dim after the cursor; Tab takes it.
-    const ghost = atGhostTail(m.input, m.side.filter((s) => s.kind === SIDE_USER).map((s) => s.label));
+    const ghost = atGhostTail(m.input, m.atNames);
     if (ghost !== '') { c.pen(p.grey, DEFAULT, 0); c.text(row + 1, 1 + vis.length - from, ghost, room - (vis.length - from)); c.pen(p.ink, DEFAULT, 0); }
   }
   if (iw < W) c.button(row, iw, 6, ':D', p.grey, p.activity);

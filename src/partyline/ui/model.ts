@@ -131,6 +131,9 @@ export class Model {
   /** Milliseconds since the masthead first showed; the screen tick advances it (SDK attachMasthead clock). */
   mastMs = 0;
   side: Side[] = []; sideSel = 0; sidebarHidden = false;
+  /** LIVECHAT memberIds: the room's users by bare nick, for @name completion. Kept apart from the sidebar, which
+   *  lists them only while the channel is expanded and prefixes bots, so Tab completes whatever the sidebar shows. */
+  atNames: string[] = [];
   /** LIVECHAT Alt+L preset (0 Standard, 1 Wide Sidebar, 2 Vertical Split) and Alt+F maximized pane (0 none, PANE_CHAT, PANE_SIDEBAR); session-only, as in LIVECHAT. */
   layout = 0; maxPane = 0;
   typing: Typing[] = []; typingTime = ''; typingBlink = false;
