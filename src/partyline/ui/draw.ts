@@ -15,6 +15,20 @@ export const HIT_NONE = 0, HIT_MENU = 1, HIT_DROPDOWN = 2, HIT_SIDEBAR = 3, HIT_
 /** The message action strip on the hovered or picked chat row (sysop 2026-12-02: one-message actions inline, not in menus):
  *  the HOVER_REACTS reactions, + (another emoji, the picker), Reply, More (the message's context menu). */
 export const HIT_REACT = 60, STRIP_PICK = HOVER_REACTS.length, STRIP_REPLY = STRIP_PICK + 1, STRIP_MORE = STRIP_PICK + 2;
+/** The same strip on a hovered or picked sidebar user row (sysop 2026-12-02: "the user list in the sidebar should have
+ *  inline actions too"): the user-menu rows that fit, then More (the rest of the user menu). */
+export const HIT_USTRIP = 61;
+/** A user-menu row as a strip button. */
+export function stripLabel(row: string): string { return row === 'Send Message' ? 'Msg' : row === 'View Profile' ? 'Profile' : row.replace(/ User$/, ''); }
+/** The leading `rows` that fit a sidebar of `inner` columns, More included when any row is left over, keeping 10
+ *  columns of the user row (marker, status and four name characters) visible. */
+export function userStripFit(rows: readonly string[], more: boolean, inner: number): string[] {
+  for (let n = rows.length; n > 0; n--) {
+    const w = rows.slice(0, n).reduce((a, r) => a + stripLabel(r).length + 2, 0) + (n < rows.length || more ? 6 : 0);
+    if (w <= inner - 10) return rows.slice(0, n);
+  }
+  return [];
+}
 const WRAP_MAX = 24, CHAT_ROWS_MAX = 64;
 /**
  * LIVECHAT ui/menu-bar.ts: five menus (Chat, Users, Message, Media, View) whose labels fill exactly 40 columns, at the
@@ -34,7 +48,10 @@ export const menuCount = (inCall: boolean): number => (inCall ? MENU_LABELS.leng
 const COMMAND_MENU: Record<string, string> = {};
 for (const [menu, names] of [
   ['Chat', 'create delete join leave topic rooms invite uninvite mode motd help quit'],
-  ['Users', 'who whois away back status nick ignore unignore op ban unban kick mute unmute'],
+  // Sysop 2026-12-02: one-user actions are the sidebar user strip and its More list (HIT_USTRIP), not menu rows; the typed
+  // commands stay. op and unban stay: no user row offers them (a banned user is not in the list).
+  ['Users', 'who away back status nick op unban'],
+  ['', 'whois ignore unignore ban kick mute unmute'],
   // Sysop 2026-12-02: one-message actions are the chat row's action strip (HIT_REACT), not menu rows; the typed commands stay.
   ['Media', 'emoji emojis customemoji draw files upload view'],
   ['', 'react unreact reactions thumbsup love reply thread edit deletemsg pin unpin'],
@@ -86,6 +103,8 @@ export class DrawState {
   chatRowLine = new Int16Array(CHAT_ROWS_MAX).fill(-1);
   /** The action strip's message (m.lines index, -1 none) and each button's first column in the strip. */
   stripLine = -1; stripAt: number[] = [];
+  /** The user strip's sidebar row (m.side index, -1 none) and each button's first column. */
+  ustripSide = -1; ustripAt: number[] = [];
   barBody = 0; barRows = 0; barThumb = 0; barSpan = 0;
   /** The input's first shown character and box width (a click or drag maps a column to a character). */
   inputFrom = 0; inputW = 0;
@@ -303,6 +322,16 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?:
   d.hits.add(HIT_STATUS, H - 1, 0, 1, W);
   d.hits.add(HIT_INPUT, H - 4, 0, 3, W);
   if (side) { drawSidebar(c, m, side.top, side.h, side.left, side.w); d.hits.add(HIT_SIDEBAR, side.top + 1, side.left + 1, side.h - 2, side.w - 2); }
+  d.ustripSide = -1;
+  const us = m.userStrip;
+  if (side && us && us.side < side.h - 2 && (us.items.length > 0 || us.more)) {
+    const labels = [...us.items.map(stripLabel), ...(us.more ? ['More'] : [])].map((g) => ` ${g} `), sw = labels.join('').length;
+    const row = side.top + 1 + us.side, col = side.left + side.w - 1 - sw;
+    c.bar(row, col, sw, labels.join(''), p.ink, p.labelBg, 1);
+    d.hits.add(HIT_USTRIP, row, col, 1, sw);
+    d.ustripSide = us.side;
+    d.ustripAt = labels.map((_, i) => labels.slice(0, i).join('').length);
+  }
   if (chat) drawChat(c, m, d, chat.top, chat.h, chat.left, chat.w);
   else d.chatRows = 0;
   const caret = drawInput(c, m, d);

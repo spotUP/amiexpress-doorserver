@@ -141,6 +141,9 @@ export class Model {
   scroll = 0; timestamps = true; compact = false;
   /** The m.lines index under the mouse (?1003 motion), -1 for none: draw.ts shows its hover reaction strip. */
   hover = -1;
+  /** The m.side index under the mouse, -1 for none; userStrip is that (or the picked) user row's strip, set by the screen. */
+  sideHover = -1;
+  userStrip: { side: number; items: string[]; more: boolean } | null = null;
   /** lc_set_self: the caller's nick for @mention highlight (C keeps it global). */
   selfNick = '';
   customEmoji: Array<{ name: string; ascii: string }> = [];

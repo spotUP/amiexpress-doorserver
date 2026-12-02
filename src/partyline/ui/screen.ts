@@ -29,12 +29,13 @@ import { encodeKittyDelete, encodeKittyImage, encodeKittyPlace } from '../kitty-
 import type { KittyCrop } from '../kitty-encode';
 import type { Rect } from './overlays';
 import { M_FG } from './cells';
+import { getRoom, requireMod } from '../../chat/permissions';
 import { KeyDecoder, MOUSE_OFF, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L, K_ALT_ENTER } from './keys';
 export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
 import { HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
-import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits, menuCount } from './draw';
+import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, HIT_USTRIP, userStripFit, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits, menuCount } from './draw';
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
@@ -1210,6 +1211,7 @@ export class HubScreen implements PartylineScreen {
       const h = d.hits.at(row, col);
       const r = row - d.chatBody;
       m.hover = m.menu < 0 && !m.popup && (h.id === HIT_CHAT || h.id === HIT_REACT) && r >= 0 && r < d.chatRowLine.length ? d.chatRowLine[r] : -1;
+      m.sideHover = m.menu >= 0 || m.popup ? -1 : h.id === HIT_SIDEBAR ? h.dr : h.id === HIT_USTRIP ? d.ustripSide : -1;
       if (m.menu >= 0 && h.id === HIT_MENU) {
         const k = MENU_COL.findIndex((c, i) => col >= c && col < c + MENU_LABELS[i].length);
         if (k >= 0 && k !== m.menu) { m.menu = k; m.menuSel = 0; }
@@ -1306,6 +1308,7 @@ export class HubScreen implements PartylineScreen {
       this.inputDrag = true;
     }
     else if (h.id === HIT_REACT && button === 0) this.stripPress(h.dc, row, col);
+    else if (h.id === HIT_USTRIP && button === 0) this.userStripPress(h.dc, row, col);
     else if (h.id === HIT_SCROLLBAR) {
       const sc = this.drawState.scrollAt(row);
       if (sc >= 0) m.scroll = sc;
@@ -1402,7 +1405,8 @@ export class HubScreen implements PartylineScreen {
     const m = this.model;
     if (k === K_UP || k === K_DOWN) { this.sideMove(k === K_UP ? -1 : 1); return true; }
     if (k === K_ENTER) {
-      if (m.side[m.sideSel]?.kind === SIDE_USER) { const at = this.hitAt(HIT_SIDEBAR, m.sideSel); this.sideMenu(at.row, at.col); } else { this.sideJoin(); m.focus = FOCUS_INPUT; }
+      // Up/Down picks a user row and draws its strip; Enter opens every user action, the strip's buttons included.
+      if (m.side[m.sideSel]?.kind === SIDE_USER) { const at = this.hitAt(HIT_SIDEBAR, m.sideSel); this.sideMenu(at.row, at.col, true); } else { this.sideJoin(); m.focus = FOCUS_INPUT; }
       return true;
     }
     if (k === K_ESC) { m.focus = FOCUS_INPUT; return true; }
@@ -1416,22 +1420,61 @@ export class HubScreen implements PartylineScreen {
     return { row: 2, col: 0 };
   }
 
-  /** LIVECHAT channel and user context menus for the selected sidebar row. */
-  private sideMenu(row: number, col: number): void {
+  /** May the caller apply `perm` to `user` in this room (chat/permissions requireMod, the check the command itself makes)? */
+  private may(perm: 'kick' | 'ban' | 'mute' | 'topic', user: string): boolean {
+    try { this.run(false, (db, ctx) => requireMod(db, getRoom(db, this.roomId), ctx, perm, user)); return true; } catch { return false; }
+  }
+
+  /** A sidebar user's actions: `strip` the buttons its row strip shows at this sidebar width, `rest` the More list. */
+  private userActions(user: string): { strip: string[]; rest: string[]; all: string[] } {
+    const sysop = this.tryRun(false, (_db, ctx) => ctx.sysop || ctx.admin) === true;
+    // LIVECHAT core/mute-list.ts muteMenuLabels: an applied level reads Unmute / Unignore / Unblock. Partyline's Ignore
+    // and Block are the one server ignore list, so both flip together; Mute is the room moderation mute.
+    const ignored = this.tryRun(false, (db, ctx) => listIgnores(db, ctx).some((r) => r.user.toLowerCase() === user.toLowerCase())) === true;
+    const muted = this.tryRun(false, (db) => { try { requireNotMuted(db, this.roomId, user); return false; } catch { return true; } }) === true;
+    const mute = sysop || this.may('mute', user) ? [muted ? 'Unmute User' : 'Mute User'] : [];
+    const invite = this.may('topic', user) ? ['Invite'] : [];
+    const ops = [...(sysop || this.may('kick', user) ? ['Kick User'] : []), ...(sysop || this.may('ban', user) ? ['Ban User'] : [])];
+    const all = ['View Profile', 'Send Message', 'Whois', '---', 'Mention', 'Add Note', 'View History', '---',
+      ...mute, ignored ? 'Unignore' : 'Ignore', ignored ? 'Unblock' : 'Block', ...invite, ...(ops.length ? ['---', ...ops] : [])];
+    const cand = ['Send Message', ...mute, ignored ? 'Unignore' : 'Ignore', 'View Profile', ...invite, ...ops];
+    const inner = (this.model.panes().side?.w ?? 2) - 2;
+    const strip = userStripFit(cand, true, inner); // Whois, Mention, Add Note, View History and Block always stay in More
+    const rest = all.filter((r) => !strip.includes(r)).filter((r, i, a) => r !== '---' || (i > 0 && i < a.length - 1 && a[i - 1] !== '---'));
+    return { strip, rest, all };
+  }
+
+  /** The user strip to draw: the hovered user row, else the picked one while the sidebar has focus; never the caller's own row. */
+  private userStripNow(): void {
+    const m = this.model, i = m.sideHover >= 0 ? m.sideHover : m.focus === FOCUS_SIDEBAR ? m.sideSel : -1, it = m.side[i];
+    m.userStrip = null;
+    if (!it || it.kind !== SIDE_USER || m.menu >= 0 || m.popup || m.isSelfHandle(it.id ?? it.label)) return;
+    const { strip, rest } = this.userActions(it.id ?? it.label);
+    m.userStrip = { side: i, items: strip, more: rest.length > 0 };
+  }
+
+  /** A click on the user strip: a button runs its user-menu row, More opens the rest of the user menu. */
+  private userStripPress(dc: number, row: number, col: number): void {
+    const d = this.drawState, it = this.model.side[d.ustripSide], k = d.ustripAt.filter((x) => x <= dc).length - 1;
+    if (!it || k < 0) return;
+    this.model.sideSel = d.ustripSide;
+    const user = it.id ?? it.label, { strip, rest } = this.userActions(user);
+    if (k >= strip.length) { this.popupOpen(rest, row, col, { user }); return; }
+    this.popupOpen([strip[k]], row, col, { user });
+    this.popupPick(0);
+  }
+
+  /** LIVECHAT channel and user context menus for the selected sidebar row; a user row's list leaves out its strip buttons
+   *  unless `all` (Enter from the keyboard, which has no strip to click). */
+  private sideMenu(row: number, col: number, all = false): void {
     const it = this.model.side[this.model.sideSel];
     if (!it) return;
     const sysop = this.tryRun(false, (_db, ctx) => ctx.sysop) === true;
     if (it.kind === SIDE_USER) {
       if (this.model.isSelfHandle(it.id ?? it.label)) return; // LIVECHAT userList select/rightclick skip the caller's own row
-      const user = it.id ?? it.label;
-      // LIVECHAT core/mute-list.ts muteMenuLabels: an applied level reads Unmute / Unignore / Unblock. Partyline's Ignore
-      // and Block are the one server ignore list, so both flip together; Mute is the room moderation mute.
-      const ignored = this.tryRun(false, (db, ctx) => listIgnores(db, ctx).some((r) => r.user.toLowerCase() === user.toLowerCase())) === true;
-      const muted = this.tryRun(false, (db) => { try { requireNotMuted(db, this.roomId, user); return false; } catch { return true; } }) === true;
-      const items = ['View Profile', 'Send Message', 'Whois', '---', 'Mention', 'Add Note', 'View History', '---',
-        muted ? 'Unmute User' : 'Mute User', ignored ? 'Unignore' : 'Ignore', ignored ? 'Unblock' : 'Block'];
       // LIVECHAT server.ts openUserMenuAtRow gets the row's full username (sidebar-items-builder.ts u.username), not the shown nick.
-      this.popupOpen(sysop ? [...items, '---', 'Kick User', 'Ban User'] : items, row, col, { user });
+      const user = it.id ?? it.label, a = this.userActions(user);
+      this.popupOpen(all ? a.all : a.rest, row, col, { user });
     } else if (it.kind === SIDE_ROOM) {
       const items = ['Join', 'Leave', 'Info', 'Expand/Collapse', '---', it.id !== undefined && this.pinned.has(it.id) ? 'Unpin Channel' : 'Pin Channel'];
       this.popupOpen(sysop ? [...items, 'Clear History', 'Archive', 'Delete Channel'] : items, row, col, { roomId: it.id, user: it.label });
@@ -1511,6 +1554,7 @@ export class HubScreen implements PartylineScreen {
       case 'Mark Unread': this.runLine('/mark-unread'); this.fillSidebar(); return;
       case 'Kick User': this.runLine(`/kick ${user}`); return;
       case 'Ban User': this.runLine(`/ban ${user}`); return;
+      case 'Invite': this.runLine(`/invite @${user}`); return;
       case 'Join': if (roomId !== undefined && roomId !== this.roomId) this.joinRoom(roomId); return;
       case 'Leave': if (roomId === this.roomId) this.runLine('/leave'); else this.systemLine(`You are not in #${user}.`); return;
       default: this.systemLine(`${item} is not on Partyline yet.`);
@@ -1860,6 +1904,7 @@ export class HubScreen implements PartylineScreen {
     // The Voice menu shows only in a call: leaving voice closes it if it is open.
     if (this.model.inCall !== (this.av.call !== '')) { this.model.inCall = !this.model.inCall; if (!this.model.inCall && this.model.menu >= menuCount(false)) { this.model.menu = -1; this.model.focus = FOCUS_INPUT; } }
     const onCanvas = this.canvas.on && this.over.modal === MODAL_NONE; // lc_draw: the canvas instead of the chat while drawing
+    if (!onCanvas) this.userStripNow();
     const { cr, cc } = onCanvas ? this.canvas.render(this.cells, this.drawState) : draw(this.cells, this.model, this.drawState, this.over, (r) => this.menuChecked(r));
     // shortcut: halfblock and braille glyphs are not latin1, so a latin1 caller sees coloured ASCII; upgrade if a latin1 glyph set is wanted.
     if (!onCanvas) this.av.paint(this.cells, this.drawState, this.utf8 || this.renderMode === 'ascii' ? this.renderMode : 'color'); // LIVECHAT video-grid.ts, over the chat body
