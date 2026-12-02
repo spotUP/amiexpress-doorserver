@@ -224,6 +224,19 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   router.post('/accounts/register-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.registerAccount(db, body(req)), true));
   // Invariant 3: the link is made with the account's own password, whatever the board says.
   router.post('/accounts/link-via-board', (req: Request, res: Response) => viaBoard(req, res, (db) => accounts.loginAccount(db, body(req).handle, body(req).password), true));
+  // The board asks which of ITS users a PL account it holds the token of is linked to (the board's socket-token
+  // and notes gates). Board key only (boardOf); the token proves the account, so a board cannot ask about a stranger.
+  router.post('/accounts/board-link', (req: Request, res: Response) => {
+    const boardId = boardOf(req);
+    const token = body(req).token;
+    if (typeof token !== 'string' || !token) throw new SurfaceError('bad_request', 400, 'token is required');
+    const out = withAchievementsDb(ach, (db) => {
+      const account = accounts.accountByToken(db, token);
+      if (!account) throw new SurfaceError('unauthorized', 401, 'unknown or expired account token');
+      return { bbs_user: accounts.linkedBbsUser(db, boardId, account.id) };
+    });
+    res.json(out);
+  });
   router.delete('/sessions/current', (req: Request, res: Response) => {
     const sid = req.header('x-chat-session') ?? '';
     run(req, true, (db, ctx) => {

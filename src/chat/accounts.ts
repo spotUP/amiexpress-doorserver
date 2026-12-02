@@ -273,6 +273,12 @@ export function linkedAccount(db: Database.Database, boardId: string, bbsUser: s
   return l ? accountById(db, l.account_id) : null;
 }
 
+/** The reverse of linkedAccount: the BBS user (stored lower-cased) this account is linked to on that board, else null. */
+export function linkedBbsUser(db: Database.Database, boardId: string, accountId: number): string | null {
+  const l = db.prepare('SELECT bbs_user FROM account_links WHERE board_id = ? AND account_id = ?').get(boardId, accountId) as { bbs_user: string } | undefined;
+  return l ? l.bbs_user : null;
+}
+
 /**
  * SQL true when `col` is a user of the board bound as @board: a legacy `x@BOARD` key (@suffix = '@board',
  * lower-cased) or an account handle linked on that board. A relay board speaks for both kinds.

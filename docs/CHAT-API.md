@@ -47,6 +47,7 @@ its own sysops). A handle is 1 to 32 characters with no whitespace, `|` or `@`.
 | POST | `/accounts/:id/password` | global admin only; body `{password}`; 204 |
 | POST | `/accounts/register-via-board` | board key; body `{bbs_user, handle, password, email?, realname?, location?, sysop?, client?}`; creates the account and the link, claims the old `bbs_user@BOARD` rows; reply `{account, sid, user, expiresIn, activeWindow}` |
 | POST | `/accounts/link-via-board` | board key; body `{bbs_user, handle, password}`; checks the account's password, links, claims; same reply |
+| POST | `/accounts/board-link` | board key only; body `{token}` (an account token the board holds); `{bbs_user}`: the calling board's user the account is linked to (lower-cased), or null; 401 for a bad token |
 | GET | `/rooms.txt` | `?mine=1` optional; ROOMS rows |
 | GET | `/rooms` | the same as a JSON array |
 | POST | `/rooms` | `{name, topic?, visibility?, kind?}`; kind is `text` (default), `voice` or `art`; reply `{id, name, visibility, kind}` |

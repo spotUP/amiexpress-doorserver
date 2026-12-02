@@ -69,6 +69,17 @@ describe('Partyline accounts', () => {
     expect((await post('/sessions', { bbs_user: 'johan' }, secondBoard())).body.needs_account).toBe(true);
   });
 
+  it('board-link names the BBS user an account token is linked to on the asking board only', async () => {
+    const token = (await anon('/accounts/register', { handle: 'Spot', password: PW })).body.token as string;
+    expect((await post('/accounts/board-link', { token })).body).toEqual({ bbs_user: null });
+    expect((await post('/accounts/link-via-board', { bbs_user: 'Johan', handle: 'Spot', password: PW })).status).toBe(201);
+    expect((await post('/accounts/board-link', { token })).body).toEqual({ bbs_user: 'johan' });
+    expect((await post('/accounts/board-link', { token }, secondBoard())).body).toEqual({ bbs_user: null });
+    expect((await post('/accounts/board-link', { token: 'not-a-token' })).status).toBe(401);
+    // An account token is not a board: it cannot ask.
+    expect((await post('/accounts/board-link', { token }, `Account ${token}`)).status).toBe(403);
+  });
+
   it('a taken handle answers 409 handle_taken, in any case, and creates no link', async () => {
     await anon('/accounts/register', { handle: 'Spot', password: PW });
     for (const r of [
