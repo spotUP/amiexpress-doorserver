@@ -326,6 +326,8 @@ export function livechatScreen(ach: AchievementsConfig, chat: ChatConfig, doorDi
       media: (p) => info.media?.(p),
     });
     const onEmit = (ev: string, data: Payload, ack?: number): void => {
+      // The View menu's Modern / Retro rows: the board relay emits door:chat-view to the /chat page.
+      if (ev === 'door:chat-view') { const view: unknown = data; if (view === 'modern' || view === 'retro') info.ctrl?.(`chat-view ${view}`); return; }
       if (voice.onDoorEmit(ev, data, ack === undefined ? undefined : (result) => tell({ t: 'ack', id: ack, result }))) return;
       const h = handlers[ev];
       if (!h) { log(`[partyline-livechat] ${DROPPED.test(ev) ? 'dropped' : 'unhandled'} ${ev}`); return; }
