@@ -1,7 +1,8 @@
 /**
  * Sysop 2026-12-02: View > Toggle Compact Mode and Toggle Timestamps did the same thing. draw.ts drew stamps
  * only when timestamps && !compact (copied from LIVECHAT livechat_ui.c), so compact was a second timestamps
- * switch. Now timestamps own the [hh:mm] column and compact owns the row count (no reply-quote or reaction rows).
+ * switch. Now timestamps own the [hh:mm] column and compact owns the row count (no reply-quote row).
+ * Sysop 2026-12-02: reactions stay visible in compact mode.
  */
 import { Cells, cellCh } from '../src/partyline/ui/cells';
 import { Model, newLine, LIVE } from '../src/partyline/ui/model';
@@ -27,6 +28,6 @@ describe('Partyline compact mode and timestamps are separate toggles', () => {
     expect(s).toContain('hello there');
     expect(s.includes('[17:03]')).toBe(timestamps);
     expect(s.includes('earlier words')).toBe(!compact);
-    expect(s.includes('+1 2')).toBe(!compact);
+    expect(s).toContain(':) 2'); // the +1 reaction row, compact or not
   });
 });

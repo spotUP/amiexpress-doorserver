@@ -31,10 +31,10 @@ import type { Rect } from './overlays';
 import { M_FG } from './cells';
 import { KeyDecoder, MOUSE_OFF, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
 export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
-import { PICTURE, rgbCube, roomTag } from './model';
+import { HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
-import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, MENU_COL, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits, menuCount } from './draw';
+import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits, menuCount } from './draw';
 import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
@@ -81,7 +81,8 @@ export function stamp(at: number): string {
 }
 
 /** LIVECHAT context-menus.ts chat menu: a right-click on a message, or Enter in message pick. */
-const LINE_MENU = ['Reply', 'React', '---', 'Copy Text', 'Pin Message', '---', 'Mark Unread', 'Edit', 'Delete'];
+/** The action strip's More list (and Enter on a picked message): the one-message actions the strip has no button for. */
+const LINE_MENU = ['Reply', 'Thread', '---', 'Copy Text', 'Pin Message', 'Unpin Message', '---', 'Mark Unread', 'Edit', 'Delete'];
 /** What a context popup acts on; pick: a typed pick list fills (or runs) `/cmd <sigil><item>`. */
 type PopupCtx = { line?: Line; user?: string; roomId?: string; pick?: { cmd: string; sigil: string; run: boolean } };
 
@@ -1193,8 +1194,10 @@ export class HubScreen implements PartylineScreen {
       }
       this.inputDrag = false;
     }
-    if (b >= 32 && (b & 3) === 3 && !o.fmt) { // ?1003 motion while a menu is open: LIVECHAT hover moves between menus and rows
+    if (b >= 32 && (b & 3) === 3 && !o.fmt) { // ?1003 motion: LIVECHAT hover moves between menus and rows; over a message it shows the reaction strip
       const h = d.hits.at(row, col);
+      const r = row - d.chatBody;
+      m.hover = m.menu < 0 && !m.popup && (h.id === HIT_CHAT || h.id === HIT_REACT) && r >= 0 && r < d.chatRowLine.length ? d.chatRowLine[r] : -1;
       if (m.menu >= 0 && h.id === HIT_MENU) {
         const k = MENU_COL.findIndex((c, i) => col >= c && col < c + MENU_LABELS[i].length);
         if (k >= 0 && k !== m.menu) { m.menu = k; m.menuSel = 0; }
@@ -1218,6 +1221,18 @@ export class HubScreen implements PartylineScreen {
   }
 
   private barDrag = false;
+
+  /** A click on the action strip, through the typed commands: a reaction toggles yours (/react, /unreact), + opens the picker
+   *  on /react n, Reply fills /reply n, More opens the message's context menu (LINE_MENU). */
+  private stripPress(dc: number, row: number, col: number): void {
+    const d = this.drawState, l = this.model.lines[d.stripLine], k = d.stripAt.filter((x) => x <= dc).length - 1;
+    if (!l || l.number <= 0 || k < 0) return;
+    if (k === STRIP_PICK) { this.fillInput(`/react ${l.number} `); this.openPicker(); return; }
+    if (k === STRIP_REPLY) { this.fillInput(`/reply ${l.number} `); return; }
+    if (k === STRIP_MORE) { this.popupOpen(LINE_MENU, row, col, { line: l }); return; }
+    const e = HOVER_REACTS[k], mine = this.tryRun(false, (db, ctx) => reactionRows(db, ctx, l.id))?.some((r) => r.emoji === e && r.mine);
+    this.runLine(mine ? `/unreact ${e} ${l.number}` : `/react ${l.number} ${e}`);
+  }
 
   /** side_move: step the sidebar selection over rows that are not headings or blanks. */
   private sideMove(step: number): void {
@@ -1278,6 +1293,7 @@ export class HubScreen implements PartylineScreen {
       m.inputCur = m.inputAnchor = this.inputAt(col); // textbox.ts mousedown: cursor and selection start at the click
       this.inputDrag = true;
     }
+    else if (h.id === HIT_REACT && button === 0) this.stripPress(h.dc, row, col);
     else if (h.id === HIT_SCROLLBAR) {
       const sc = this.drawState.scrollAt(row);
       if (sc >= 0) m.scroll = sc;
@@ -1438,9 +1454,10 @@ export class HubScreen implements PartylineScreen {
     const n = line?.number ?? 0;
     switch (item) {
       case 'Reply': this.fillInput(`/reply ${n} `); return;
-      case 'React': this.fillInput(`/react ${n} `); return;
       case 'Copy Text': this.osc = `\x1b]52;c;${Buffer.from(line?.text ?? '', 'utf8').toString('base64')}\x07`; this.systemLine('Copied to clipboard.'); return;
+      case 'Thread': this.fillInput(`/thread ${n} `); return;
       case 'Pin Message': this.runLine(`/pin ${n}`); return;
+      case 'Unpin Message': this.runLine(`/unpin ${n}`); return;
       case 'Edit': this.fillInput(`/edit ${n} ${line?.text ?? ''}`); return;
       case 'Delete': this.runLine(`/deletemsg ${n}`); return;
       case 'View Profile': this.profileOverlay(user); return;
@@ -1793,7 +1810,8 @@ export class HubScreen implements PartylineScreen {
     if (!onCanvas) this.av.paint(this.cells, this.drawState, this.utf8 || this.renderMode === 'ascii' ? this.renderMode : 'color'); // LIVECHAT video-grid.ts, over the chat body
     // A full frame (first paint, resize, redraw) re-arms SGR mouse reports; input() parses them. ?1002h adds drag motion (the input selection).
     // ?1003h (any motion) only while a menu is open, for LIVECHAT hover; off again re-arms ?1002h, the same mode slot.
-    const motion = !!this.info.hello.mouse && (this.model.menu >= 0 || this.model.popup !== null);
+    // Sysop 2026-12-02: also over the chat, for the hover reaction strip; not on the canvas, which reads drags itself.
+    const motion = !!this.info.hello.mouse && (this.model.menu >= 0 || this.model.popup !== null || !onCanvas);
     const mode = motion !== this.anyMotion || (full && motion) ? (motion ? '\x1b[?1003h' : '\x1b[?1003l\x1b[?1002h') : '';
     this.anyMotion = motion;
     const mouseOn = (full && this.info.hello.mouse ? '\x1b[?1000h\x1b[?1006h\x1b[?1002h' : '') + mode + this.osc;

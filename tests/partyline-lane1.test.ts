@@ -156,8 +156,10 @@ describe('hub screen lane 1: LIVECHAT input, menus, sidebar and function keys', 
   });
 
   it('hover with a menu open moves to the next menu and arms any-motion reports', () => {
-    const out = click(0, 0, MENU_COL[0]);
-    expect(out).toContain('\x1b[?1003h');
+    // Sysop 2026-12-02: any-motion stays armed off the canvas (the chat's hover action strip needs it), so the
+    // menu click no longer flips it on; it must still be armed while the menu is open.
+    click(0, 0, MENU_COL[0]);
+    expect((screen as unknown as { anyMotion: boolean }).anyMotion).toBe(true);
     send(`\x1b[<35;${MENU_COL[1] + 1};1M`);
     expect(screen.model.menu).toBe(1);
   });

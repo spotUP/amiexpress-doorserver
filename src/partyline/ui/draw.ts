@@ -8,10 +8,13 @@ import { Cells, Hits, DEFAULT, BOLD, BG_DEFAULT, REVERSE, menuWidth, wrap } from
 import { cover, drawOverlays, OverlayState, Rect } from './overlays';
 import { CMD_HELP, drawSlash } from './slash';
 import { atGhostTail } from './at-complete';
-import { Model, Line, Side, inputCol, inputMarked, inputVisible, lineMarked, mentionsSelf, typingMarked, SIDE_HEAD, SIDE_ROOM, SIDE_USER, FOCUS_INPUT, FOCUS_SIDEBAR, roomTag } from './model';
+import { Model, Line, Side, inputCol, inputMarked, inputVisible, lineMarked, mentionsSelf, typingMarked, SIDE_HEAD, SIDE_ROOM, SIDE_USER, FOCUS_INPUT, FOCUS_SIDEBAR, roomTag, HOVER_REACTS, reactDisplay } from './model';
 
 export const HIT_NONE = 0, HIT_MENU = 1, HIT_DROPDOWN = 2, HIT_SIDEBAR = 3, HIT_CHAT = 4, HIT_INPUT = 5,
   HIT_STATUS = 6, HIT_POPUP = 7, HIT_SCROLLBAR = 12; // the C lc_hit numbers
+/** The message action strip on the hovered or picked chat row (sysop 2026-12-02: one-message actions inline, not in menus):
+ *  the HOVER_REACTS reactions, + (another emoji, the picker), Reply, More (the message's context menu). */
+export const HIT_REACT = 60, STRIP_PICK = HOVER_REACTS.length, STRIP_REPLY = STRIP_PICK + 1, STRIP_MORE = STRIP_PICK + 2;
 const WRAP_MAX = 24, CHAT_ROWS_MAX = 64;
 /**
  * LIVECHAT ui/menu-bar.ts: five menus (Chat, Users, Message, Media, View) whose labels fill exactly 40 columns, at the
@@ -32,7 +35,9 @@ const COMMAND_MENU: Record<string, string> = {};
 for (const [menu, names] of [
   ['Chat', 'create delete join leave topic rooms invite uninvite mode motd help quit'],
   ['Users', 'who whois away back status nick ignore unignore op ban unban kick mute unmute'],
-  ['Media', 'react unreact reactions thumbsup love emoji emojis customemoji draw files upload view'],
+  // Sysop 2026-12-02: one-message actions are the chat row's action strip (HIT_REACT), not menu rows; the typed commands stay.
+  ['Media', 'emoji emojis customemoji draw files upload view'],
+  ['', 'react unreact reactions thumbsup love reply thread edit deletemsg pin unpin'],
   ['View', 'settings sounds compact timestamps discord clear'],
   ['Voice', 'mic voice'],
   ['', 'deafen undeafen'], // in no menu: the one Deafen checkbox row runs whichever applies
@@ -77,6 +82,8 @@ export class DrawState {
   covers: Rect[] = [];
   chatBody = 0; chatLeft = 0; chatRows = 0; chatWidth = 0;
   chatRowLine = new Int16Array(CHAT_ROWS_MAX).fill(-1);
+  /** The action strip's message (m.lines index, -1 none) and each button's first column in the strip. */
+  stripLine = -1; stripAt: number[] = [];
   barBody = 0; barRows = 0; barThumb = 0; barSpan = 0;
   /** The input's first shown character and box width (a click or drag maps a column to a character). */
   inputFrom = 0; inputW = 0;
@@ -230,6 +237,19 @@ function drawChat(c: Cells, m: Model, d: DrawState, top: number, h: number, left
     paint(lineMarked(m, m.lines[i], stamps, width), i);
   }
   for (let i = 0; i < typing.length && at < first + rows; i++) paint(typing[i], -1);
+  // Sysop 2026-12-02: the hovered (mouse) or picked (Up key) message shows its action strip at the row's right end (Discord-like).
+  const si = picked >= 0 ? picked : m.menu < 0 && !m.popup ? m.hover : -1, sl = m.lines[si];
+  const hr = sl && sl.number > 0 ? d.chatRowLine.indexOf(si) : -1;
+  const labels = [...HOVER_REACTS.map(reactDisplay), '+', 'Reply', 'More'].map((g) => ` ${g} `);
+  const sw = labels.join('').length;
+  d.stripLine = -1;
+  if (hr >= 0 && hr < rows && width >= sw + 20) {
+    const col = left + 1 + width - sw;
+    c.bar(body + hr, col, sw, labels.join(''), p.ink, p.labelBg, 1);
+    d.hits.add(HIT_REACT, body + hr, col, 1, sw);
+    d.stripLine = si;
+    d.stripAt = labels.map((_, i) => labels.slice(0, i).join('').length);
+  }
   c.fill(body + used, left + 1, rows - used, w - 2, 0x20);
   if (total > rows) {
     const thumb = Math.max(1, Math.trunc(rows * rows / total)), pos = Math.trunc(first * (rows - thumb) / (total - rows));

@@ -69,7 +69,7 @@ describe('Partyline telnet run 6 gaps (LIVECHAT parity)', () => {
     send('\r');
     expect(screen.model.pick).toBe('');
     expect(screen.model.input).toBe('');
-    expect(screen.model.popup?.items).toEqual(['Reply', 'React', '---', 'Copy Text', 'Pin Message', '---', 'Mark Unread', 'Edit', 'Delete']);
+    expect(screen.model.popup?.items).toEqual(['Reply', 'Thread', '---', 'Copy Text', 'Pin Message', 'Unpin Message', '---', 'Mark Unread', 'Edit', 'Delete']);
   });
 
   it('G1: a click or Enter on the own users-list row opens no member menu (LIVECHAT skips username)', () => {

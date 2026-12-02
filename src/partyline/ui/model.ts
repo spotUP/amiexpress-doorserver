@@ -139,6 +139,8 @@ export class Model {
   /** title: the box label (LIVECHAT openArgPickList ' User ' / ' Channel '). */
   popup: { items: string[]; row: number; col: number; sel: number; title?: string } | null = null;
   scroll = 0; timestamps = true; compact = false;
+  /** The m.lines index under the mouse (?1003 motion), -1 for none: draw.ts shows its hover reaction strip. */
+  hover = -1;
   /** lc_set_self: the caller's nick for @mention highlight (C keeps it global). */
   selfNick = '';
   customEmoji: Array<{ name: string; ascii: string }> = [];
@@ -482,6 +484,8 @@ function linkEnd(s: string, i: number): number {
 // ---- reactions ----
 export const REACT_NAMES = ['+1', '-1', 'heart', 'fire', 'laugh', 'wow', 'sad', 'angry'];
 const REACT_GLYPHS = [':)', ':/', '<3', '*', ':D', ':O', ':(', '>('];
+/** The hover strip's one-click reactions (thumbs up, love, laugh); its last button opens the emoji picker. */
+export const HOVER_REACTS = ['+1', 'heart', 'laugh'];
 const REACT_WORDS = ['Thumbs Up', 'Thumbs Down', 'Heart', 'Fire', 'Laugh', 'Wow', 'Sad', 'Angry'];
 export function reactDisplay(emoji: string): string { const i = REACT_NAMES.indexOf(emoji); return i < 0 ? emoji : REACT_GLYPHS[i]; }
 export function reactLabel(i: number): string { return i < 0 || i >= REACT_NAMES.length ? '' : `${REACT_GLYPHS[i].padEnd(3)} ${REACT_WORDS[i]}`; }
@@ -547,7 +551,7 @@ export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, ca
       break;
   }
   if (chat && l.edited) { b.ch(M_BASE); b.fg(pal.dim); b.run(' (edited)'); }
-  if (chat && !m.compact) {
+  if (chat) { // sysop 2026-12-02: compact hides only the reply quote; reactions stay
     indent += name.length + (l.kind === HISTORY ? 3 : 2);
     const rows = reactRows(l, indent, width);
     if (rows !== '') { b.ch(M_BASE); b.fg(pal.accent); b.run(rows); }
