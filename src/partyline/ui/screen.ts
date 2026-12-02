@@ -1368,11 +1368,25 @@ export class HubScreen implements PartylineScreen {
   private popupCtx: PopupCtx = {};
   private invited = false;
 
-  /** LIVECHAT input history (100 lines): Up on an empty line picks a message, else Up/Down step through sent lines. */
+  /** LIVECHAT input-history.ts (100 lines): Up on an empty line edits my last post (Discord); Up again there leaves the
+   *  edit with the line empty and starts message pick (server.ts picker Up, registered after history). With no own post
+   *  Up on an empty line picks at once. Otherwise Up/Down step through sent lines. */
   private historyKey(up: boolean): void {
     const m = this.model;
     if (up) {
-      if (m.input === '' && this.histPos < 0) { if (!m.pickStart()) this.systemLine('No messages to pick.'); return; }
+      const lastOwn = this.history.map((h) => h.id !== undefined).lastIndexOf(true);
+      if (this.histPos >= 0 && this.histPos === lastOwn && this.histSaved === '') {
+        this.histPos = -1; m.input = ''; m.inputCur = 0; m.editing = false; this.clearSelection();
+        if (!m.pickStart()) this.systemLine('No messages to pick.');
+        return;
+      }
+      if (m.input === '' && this.histPos < 0) {
+        if (lastOwn < 0) { if (!m.pickStart()) this.systemLine('No messages to pick.'); return; }
+        this.histSaved = ''; this.histPos = lastOwn;
+        m.input = this.history[lastOwn].text; m.editing = true; m.inputCur = m.input.length;
+        this.clearSelection();
+        return;
+      }
       if (this.history.length === 0) return;
       if (this.histPos < 0) { this.histSaved = m.input; this.histPos = this.history.length; }
       if (this.histPos > 0) this.histPos--;
