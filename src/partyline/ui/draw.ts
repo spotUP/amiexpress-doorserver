@@ -266,7 +266,7 @@ function drawChat(c: Cells, m: Model, d: DrawState, top: number, h: number, left
   d.stripLine = -1;
   if (hr >= 0 && hr < rows && width >= sw + 20) {
     const col = left + 1 + width - sw;
-    c.bar(body + hr, col, sw, labels.join(''), p.ink, p.labelBg, 1);
+    actionStrip(c, m, body + hr, col, labels);
     d.hits.add(HIT_REACT, body + hr, col, 1, sw);
     d.stripLine = si;
     d.stripAt = labels.map((_, i) => labels.slice(0, i).join('').length);
@@ -283,6 +283,13 @@ function drawChat(c: Cells, m: Model, d: DrawState, top: number, h: number, left
     d.barBody = body; d.barRows = rows; d.barThumb = thumb; d.barSpan = total - rows;
     d.hits.add(HIT_SCROLLBAR, body, left + w - 3, rows, 1);
   }
+}
+
+/** The hover action strips (message row, sidebar user row): bold ink on the default background (SGR 49), never a
+ *  painted bar; sysop 2026-12-02: "they should be transparent so they can be overlayed on bgs". */
+function actionStrip(c: Cells, m: Model, row: number, col: number, labels: readonly string[]): void {
+  const t = labels.join('');
+  c.bar(row, col, t.length, t, m.pal.ink, DEFAULT, 1);
 }
 
 /** draw_input: the message box, its selection, the emoji button. Returns the caret cell. */
@@ -327,7 +334,7 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?:
   if (side && us && us.side < side.h - 2 && (us.items.length > 0 || us.more)) {
     const labels = [...us.items.map(stripLabel), ...(us.more ? ['More'] : [])].map((g) => ` ${g} `), sw = labels.join('').length;
     const row = side.top + 1 + us.side, col = side.left + side.w - 1 - sw;
-    c.bar(row, col, sw, labels.join(''), p.ink, p.labelBg, 1);
+    actionStrip(c, m, row, col, labels);
     d.hits.add(HIT_USTRIP, row, col, 1, sw);
     d.ustripSide = us.side;
     d.ustripAt = labels.map((_, i) => labels.slice(0, i).join('').length);
