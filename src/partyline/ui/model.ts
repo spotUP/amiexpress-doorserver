@@ -517,6 +517,8 @@ export function reactRows(l: Line, indent: number, width: number, cap = 8 * 40):
 /** Sysop: the log shows the nick only; bob@BOARD stays the line's identity (nick) for routing and self checks. */
 export function bareNick(user: string): string { const at = user.indexOf('@'); return at > 0 ? user.slice(0, at) : user; }
 
+// shortcut: LIVECHAT reply-quote.ts wraps the quote to two rows; one row cut with ... here, upgrade if the sysop asks.
+const cutQuote = (q: string, w: number): string => (q.length <= w ? q : `${q.slice(0, Math.max(0, w - 3))}...`);
 export const MARKED_CAP = TEXT_MAX * 2 + 96;
 /** lc_line_marked: one log line as a marked string, the C buffer cap applied. */
 export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, cap = MARKED_CAP): string {
@@ -524,7 +526,7 @@ export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, ca
   let indent = stamps ? 8 : 0;
   const chat = l.kind === HISTORY || l.kind === LIVE;
   // Compact owns the row count (one row per message), timestamps own the time column: separate prefs.
-  if (chat && !m.compact && l.quote !== '') { b.fg(pal.dim); b.run('  > '); b.run(l.quote); b.ch(10); b.ch(M_BASE); }
+  if (chat && !m.compact && l.quote !== '') { b.fg(pal.dim); b.run('  > '); b.run(cutQuote(l.quote, width - 4)); b.ch(10); b.ch(M_BASE); }
   const name = l.label !== '' ? l.label : bareNick(l.nick);
   switch (l.kind) {
     case SYSTEM:

@@ -32,7 +32,7 @@ import { M_FG } from './cells';
 import { getRoom, requireMod } from '../../chat/permissions';
 import { KeyDecoder, MOUSE_OFF, K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L, K_ALT_ENTER } from './keys';
 export { K_UP, K_DOWN, K_PGUP, K_PGDN, K_HOME, K_END, K_ENTER, K_ESC, K_LEFT, K_RIGHT, K_BACKTAB, K_F1, K_F2, K_F3, K_F4, K_F5, K_F6, K_F7, K_DEL, K_SLEFT, K_SRIGHT, K_SHOME, K_SEND, K_SUP, K_SDOWN, K_ALT_R, K_ALT_F, K_ALT_L } from './keys';
-import { HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
+import { bareNick, HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
 import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, HIT_USTRIP, userStripFit, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, MENU_COMMAND, MENU_ITEMS, MENU_LABELS, mastheadFits, menuCount } from './draw';
@@ -687,10 +687,19 @@ export class HubScreen implements PartylineScreen {
       const l = newLine(HISTORY, stamp(h.at), h.user, h.text);
       if (bots.has(h.user)) l.label = BOT_PREFIX + h.user.split('@')[0];
       l.id = h.id;
+      l.quote = this.quoteOf(h.replyTo);
       l.number = ++this.msgNumber;
       this.model.addLine(l);
     }
     this.info.markDirty();
+  }
+
+  /** LIVECHAT core/reply-quote.ts + send-room-line lookupMessage: a reply quotes its parent as "nick: text", found among
+   *  the lines the log holds; a parent not in the log shows no quote, as in LIVECHAT. */
+  private quoteOf(replyTo: string): string {
+    if (replyTo === '') return '';
+    const p = this.model.lines.find((x) => x.id === replyTo && (x.kind === HISTORY || x.kind === LIVE));
+    return p ? `${bareNick(p.nick)}: ${p.text}` : '';
   }
 
   /** livechat.c open_dm: the pane becomes the DM thread; its lines are numbered LIVE lines with ids, as in a room. */
@@ -795,6 +804,7 @@ export class HubScreen implements PartylineScreen {
       const l = newLine(LIVE, stamp(e.at), e.user, e.text);
       l.label = bot;
       l.id = e.ref;
+      l.quote = this.quoteOf(e.reply_to);
       l.number = ++this.msgNumber; // livechat.c msg_number: the number a user types in /reply, /react ...
       m.addLine(l);
       m.typing = m.typing.filter((t) => t.nick !== e.user);
