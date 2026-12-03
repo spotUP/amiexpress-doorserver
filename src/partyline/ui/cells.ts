@@ -21,6 +21,8 @@ const GLYPH = WIDE | WIDE_TAIL;
 export const GLYPH_HALF = 0;
 const isWide = (p: number): boolean => (cellFlags(p) & GLYPH) === WIDE;
 const UNKNOWN_FLAGS = 0x80;
+/** On a back cell, ch 1..255 indexes Cells.ext: a code point above U+00FF (the C grid is latin1 only). Front's unknown fill has ch 0, so it never equals one. */
+const EXT = UNKNOWN_FLAGS;
 
 export const DEFAULT = -1;
 
@@ -142,6 +144,9 @@ export class Cells {
   scrolled = 0;
   sent = 0;
   wide: readonly (string | null)[] = [];
+  /** Code points above U+00FF this grid has drawn; an EXT cell holds the 1-based index. */
+  private ext: string[] = [];
+  private extIds = new Map<number, number>();
 
   constructor(readonly cols: number, readonly rows: number) {
     const n = cols * rows;
@@ -156,7 +161,24 @@ export class Cells {
 
   put(row: number, col: number, ch: number): void {
     if (row < 0 || col < 0 || row >= this.rows || col >= this.cols) return;
-    this.back[row * this.cols + col] = makeCell(ch, this.fg, this.bg, this.bold);
+    this.back[row * this.cols + col] = this.withCode(makeCell(0x20, this.fg, this.bg, this.bold), ch);
+  }
+
+  /** withCh for any UTF-16 unit: latin1 in the ch byte, anything wider through the ext table. */
+  private withCode(pen: number, c: number): number {
+    if (c <= 0xff) return withCh(pen, c);
+    let id = this.extIds.get(c);
+    if (id === undefined) {
+      // shortcut: 255 distinct code points per grid, then '?'; widen the cell word if chat ever needs more.
+      if (this.ext.length >= 0xff) return withCh(pen, 0x3f);
+      id = this.ext.push(String.fromCharCode(c));
+      this.extIds.set(c, id);
+    }
+    return orFlags(withCh(pen, id), EXT);
+  }
+
+  private glyphText(p: number): string {
+    return cellFlags(p) & EXT ? this.ext[cellCh(p) - 1] : String.fromCharCode(cellCh(p));
   }
 
   /** A video glyph cell (video-cells.ts richToTags halfblock / braille); only for UTF-8 callers. */
@@ -172,7 +194,7 @@ export class Cells {
     let n = 0;
     for (; n < s.length && n < max; n++) {
       const k = col + n;
-      if (ok && k >= 0 && k < this.cols) this.back[row * this.cols + k] = withCh(pen, s.charCodeAt(n));
+      if (ok && k >= 0 && k < this.cols) this.back[row * this.cols + k] = this.withCode(pen, s.charCodeAt(n));
     }
     return n;
   }
@@ -264,7 +286,7 @@ export class Cells {
       if (i < from) continue;
       if (n >= max) break;
       const k = col + n;
-      if (ok && k >= 0 && k < this.cols) this.back[at + k] = withCh(pen, ch);
+      if (ok && k >= 0 && k < this.cols) this.back[at + k] = this.withCode(pen, ch);
       n++;
     }
     this.fg = baseFg; this.bold = baseBold; this.attr = baseAttr;
@@ -358,7 +380,7 @@ export class Cells {
         if (gap > 0 && gap <= 4 && have) {
           const q = i - gap;
           while (k < gap && !(cellFlags(back[q + k]) & (WIDE | WIDE_TAIL)) && (sameStyle(style, back[q + k]) || blankFits(style, back[q + k]))) k++;
-          if (k === gap) for (k = 0; k < gap; k++) out.push(String.fromCharCode(cellCh(back[q + k])));
+          if (k === gap) for (k = 0; k < gap; k++) out.push(this.glyphText(back[q + k]));
           else k = 0;
         }
         if (k > 0) { /* bridged */ }
@@ -380,7 +402,7 @@ export class Cells {
         curRow = row; curCol = col + 2;
       } else {
         const f = cellFlags(p) & GLYPH;
-        out.push(f === GLYPH ? (cellCh(p) === GLYPH_HALF ? '\u2580' : String.fromCharCode(0x2800 + cellCh(p))) : String.fromCharCode(f ? 0x20 : cellCh(p)));
+        out.push(f === GLYPH ? (cellCh(p) === GLYPH_HALF ? '\u2580' : String.fromCharCode(0x2800 + cellCh(p))) : f ? ' ' : this.glyphText(p));
         front[i] = p;
         i++;
         this.sent++;

@@ -2013,8 +2013,9 @@ export class HubScreen implements PartylineScreen {
     const mouseOn = (full && this.info.hello.mouse ? '\x1b[?1000h\x1b[?1006h\x1b[?1002h' : '') + mode + this.osc;
     this.osc = '';
     // The terminal bytes are in the caller's own charset (hello charset=):
-    // UTF-8 for the web and modern doors, latin1 for the Amiga and kin.
-    const out = Buffer.from(mouseOn + this.cells.present(onCanvas || (this.model.focus === FOCUS_INPUT && this.model.menu < 0), cr, cc), this.utf8 ? 'utf8' : 'latin1');
+    // UTF-8 for the web and modern doors, latin1 for the Amiga and kin (a code point latin1 lacks is '?', never its low byte).
+    const text = mouseOn + this.cells.present(onCanvas || (this.model.focus === FOCUS_INPUT && this.model.menu < 0), cr, cc);
+    const out = this.utf8 ? Buffer.from(text, 'utf8') : Buffer.from(text.replace(/[^\x00-\xff]/g, '?'), 'latin1');
     if (this.info.hello.kitty) this.picsUpdate(onCanvas);
     const g = this.kout;
     this.kout = '';
