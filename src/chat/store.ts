@@ -403,7 +403,7 @@ export function profileOf(db: Database.Database, ctx: ChatCtx, userParam: string
 
 // ---- ignore list ----
 
-/** Storage only: the server does not filter anything; a door hides the ignored user's lines itself. */
+/** events.txt drops an ignored user's room lines for the caller (router IGNORABLE); the PLP door also hides them itself. */
 export function listIgnores(db: Database.Database, ctx: ChatCtx): { user: string; at: number }[] {
   requireSession(ctx);
   return db.prepare('SELECT target AS user, at FROM chat_ignores WHERE owner = ? ORDER BY at, target').all(ctx.user) as { user: string; at: number }[];

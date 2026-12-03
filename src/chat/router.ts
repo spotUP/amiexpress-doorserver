@@ -419,6 +419,7 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   });
 
   // ---- events: the long poll ----
+  const IGNORABLE: ReadonlySet<string> = new Set(['message', 'edit', 'react', 'unreact', 'typing']);
   router.get('/events.txt', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const sid = req.header('x-chat-session') ?? '';
@@ -426,6 +427,9 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
       const wanted = req.query.wait === undefined ? chat.pollDefaultWaitSeconds : Number(req.query.wait);
       const waitSec = Number.isFinite(wanted) ? Math.min(Math.max(Math.floor(wanted), 0), chat.pollMaxWaitSeconds) : chat.pollDefaultWaitSeconds;
       const user = run(req, false, (_db, ctx) => ctx.user);
+      // Parity row 29: the caller's ignore list is applied here once, so every client (web, native, doors) hides the same room lines; DMs still arrive.
+      const ignored = new Set(run(req, false, (db, ctx) => store.listIgnores(db, ctx)).map((r) => r.user.toLowerCase()));
+      const shown = (e: EventRec): boolean => !(IGNORABLE.has(e.type) && ignored.has(e.user.toLowerCase()));
       const since = req.query.since === undefined
         ? withAchievementsDb(ach, (db) => headSeq(db), { readonly: true })
         : Math.max(0, Math.floor(Number(req.query.since)) || 0);
@@ -433,7 +437,7 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
       res.on('close', () => abort.abort());
       const events: EventRec[] = await waitForEvents({
         sid, board, waitMs: waitSec * 1000, maxHeldPerBoard: chat.heldPollsPerBoard, signal: abort.signal,
-        fetch: () => withAchievementsDb(ach, (db) => fetchVisibleEvents(db, sid, user, since, board), { readonly: true }),
+        fetch: () => withAchievementsDb(ach, (db) => fetchVisibleEvents(db, sid, user, since, board).filter(shown), { readonly: true }),
       });
       if (abort.signal.aborted) return;
       const out = withAchievementsDb(ach, (db) => {
