@@ -72,9 +72,10 @@ export function listRooms(db: Database.Database, ctx: ChatCtx): RoomRow[] {
         WHERE r.deleted_at IS NULL AND (r.visibility = 'public' OR ? = 1
               OR r.owner_user = ? OR EXISTS (SELECT 1 FROM chat_members m WHERE m.room_id = r.id AND m.user = ?)
               OR EXISTS (SELECT 1 FROM chat_invites i WHERE i.room_id = r.id AND i.user = ?))
-        ORDER BY r.name_key = ? DESC, r.name_key`
+        ORDER BY r.name_key = ? DESC, r.owner_board = ? DESC, r.name_key, r.owner_board`
     )
-    .all(ctx.admin ? 1 : 0, ctx.user, ctx.user, ctx.user, CHAT_DEFAULT_ROOM_KEY) as { id: string; name: string; topic: string; visibility: ChatVisibility; owner_user: string; kind: ChatRoomKind; owner_board: string }[];
+    // The hub's own lobby leads for every caller: boards may each own a "lobby", and an admin sees them all.
+    .all(ctx.admin ? 1 : 0, ctx.user, ctx.user, ctx.user, CHAT_DEFAULT_ROOM_KEY, CHAT_HUB_BOARD) as { id: string; name: string; topic: string; visibility: ChatVisibility; owner_user: string; kind: ChatRoomKind; owner_board: string }[];
   const visible = visibleBoards(db, ctx);
   return rows.filter((r) => canSeeBoard(visible, r.owner_board)).map((r) => ({ id: r.id, name: r.name, topic: r.topic, visibility: r.visibility, members: countMembers(db, r.id), owner: r.owner_user, kind: r.kind, board: r.owner_board }));
 }
