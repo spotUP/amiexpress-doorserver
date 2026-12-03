@@ -24,6 +24,7 @@ import { postStatus } from './board-rooms';
 import { boardSysopHandles } from './board-profiles';
 import { newId, splitUser, validHandle } from './sessions';
 import { canSeeBoard, visibleBoards } from './servers';
+import { HAS as SEARCH_HAS, parseSearchQuery } from './search-query';
 import type { ChatCtx } from './sessions';
 
 export type Body = Record<string, unknown>;
@@ -1114,13 +1115,21 @@ export function pin(db: Database.Database, ctx: ChatCtx, id: string, b: Body, on
 }
 
 export function search(db: Database.Database, ctx: ChatCtx, q: { q?: unknown; room?: unknown; user?: unknown; limit?: unknown }): SearchHit[] {
-  const words = typeof q.q === 'string' ? q.q.match(/[\p{L}\p{N}_]+/gu) ?? [] : [];
-  if (words.length === 0) throw new SurfaceError('bad_request', 400, 'q is required');
+  const f = parseSearchQuery(typeof q.q === 'string' ? q.q : '');
+  const words = f.text.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  if (words.length === 0) throw new SurfaceError('bad_request', 400, 'Add a word to search for, then filters such as from:name in:room has:link');
   const match = words.slice(0, 8).map((w) => `"${w}"`).join(' ');
   const limit = Math.min(Math.max(Number(q.limit) || 20, 1), CHAT_LIMITS.historyMax);
-  const room = typeof q.room === 'string' ? q.room : '';
+  let room = typeof q.room === 'string' ? q.room : '';
+  if (f.room !== undefined) {
+    const named = findRoom(listRooms(db, ctx), ctx, f.room);
+    if (!named) throw new SurfaceError('not_found', 404, `No room named ${f.room}`);
+    room = named.id;
+  }
   // A handle alone ("spot") matches that handle on every board; "spot@UPROUGH" matches one.
-  const user = typeof q.user === 'string' ? q.user.trim() : '';
+  const user = f.from ?? (typeof q.user === 'string' ? q.user.trim() : '');
+  // Date and has: filters run after the FTS match, so fetch the cap and trim to limit after filtering.
+  const filtered = f.has.length > 0 || f.after !== undefined || f.before !== undefined;
   const rows = db
     .prepare(
       `SELECT m.id, m.seq, m.room_id, r.name, m.user, m.created_at, m.content
@@ -1131,9 +1140,12 @@ export function search(db: Database.Database, ctx: ChatCtx, q: { q?: unknown; ro
           AND (r.visibility = 'public' OR ? = 1 OR EXISTS (SELECT 1 FROM chat_members c WHERE c.room_id = r.id AND c.user = ?))
         ORDER BY m.seq DESC LIMIT ?`
     )
-    .all(match, room, room, user, user, user, ctx.admin ? 1 : 0, ctx.user, limit) as
+    .all(match, room, room, user, user, user, ctx.admin ? 1 : 0, ctx.user, filtered ? CHAT_LIMITS.historyMax : limit) as
     { id: string; seq: number; room_id: string; name: string; user: string; created_at: number; content: string }[];
-  return rows.map((r) => ({ id: r.id, seq: r.seq, room: r.name, user: r.user, at: r.created_at, content: r.content }));
+  return rows.filter((r) =>
+    (f.after === undefined || r.created_at >= f.after) &&
+    (f.before === undefined || r.created_at < f.before) &&
+    f.has.every((k) => SEARCH_HAS[k].test(r.content))).slice(0, limit).map((r) => ({ id: r.id, seq: r.seq, room: r.name, user: r.user, at: r.created_at, content: r.content }));
 }
 
 /**

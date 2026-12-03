@@ -44,4 +44,25 @@ describe('pins and search filters', () => {
     expect(full).toHaveLength(1);
     expect((await call('get', '/search?q=amiga&user=carol', a)).body).toEqual([]);
   });
+
+  it('applies the typed from: in: has: before: after: filters for every client (parity row 32)', async () => {
+    const a = await login('alice');
+    const b = await login('bob');
+    const lobby = (await call('post', '/rooms', a).send({ name: 'lobby' })).body.id as string;
+    const demo = (await call('post', '/rooms', a).send({ name: 'demos' })).body.id as string;
+    for (const r of [lobby, demo]) for (const s of [a, b]) await call('post', `/rooms/${r}/join`, s).send({});
+    await call('post', `/rooms/${lobby}/messages`, a).send({ content: 'amiga link https://aminet.net', clientId: 'f1' });
+    await call('post', `/rooms/${lobby}/messages`, b).send({ content: 'amiga pic.png', clientId: 'f2' });
+    await call('post', `/rooms/${demo}/messages`, b).send({ content: 'amiga demo', clientId: 'f3' });
+    const q = async (text: string): Promise<string[]> =>
+      ((await call('get', `/search?q=${encodeURIComponent(text)}`, a)).body as { content: string }[]).map((h) => h.content).sort();
+    expect(await q('amiga from:bob')).toEqual(['amiga demo', 'amiga pic.png']);
+    expect(await q('amiga in:#demos')).toEqual(['amiga demo']);
+    expect(await q('amiga has:link')).toEqual(['amiga link https://aminet.net']);
+    expect(await q('amiga has:image from:@bob in:lobby')).toEqual(['amiga pic.png']);
+    expect(await q('amiga before:2000-01-01')).toEqual([]);
+    expect(await q('amiga after:2000-01-01')).toHaveLength(3);
+    expect((await call('get', '/search?q=amiga%20in:nowhere', a)).status).toBe(404);
+    expect((await call('get', '/search?q=from:bob', a)).status).toBe(400);
+  });
 });
