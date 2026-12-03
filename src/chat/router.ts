@@ -262,7 +262,7 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   // ---- one slash-command parser for every client (partyline/commands.ts on a headless screen) ----
   const command = (req: Request) => {
     const b = body(req) as { line?: unknown; refs?: unknown };
-    const refs = Array.isArray(b.refs) ? (b.refs as CommandRef[]).filter((r) => r && typeof r.id === 'string').map((r) => ({ id: r.id, user: String(r.user ?? '') })) : [];
+    const refs = Array.isArray(b.refs) ? (b.refs as CommandRef[]).filter((r) => r && typeof r.id === 'string').map((r) => ({ id: r.id, user: String(r.user ?? ''), ...(Number.isInteger(r.n) && Number(r.n) > 0 ? { n: Number(r.n) } : {}) })) : [];
     return runHubCommand((write, fn) => run(req, write, fn), p(req, 'id'), String(b.line ?? ''), refs, filesDir);
   };
   router.post('/rooms/:id/command', (req: Request, res: Response) => { res.json(command(req)); });

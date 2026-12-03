@@ -22,7 +22,8 @@ import { getPrefs, joinRoom, listMemberships, postMessage, setPrefs } from './st
 export interface CommandReply { lines: string[]; actions: string[]; room: string }
 
 /** A message the client shows (store user = handle@BOARD), by its on-screen number, so /edit 3, /reply 3 and the "my last" defaults work. */
-export interface CommandRef { id: string; user: string }
+/** `n` is the number the client shows beside the line; missing means its 1-based index in refs. */
+export interface CommandRef { id: string; user: string; n?: number }
 
 class HeadlessScreen implements CommandScreen {
   readonly lines: string[] = [];
@@ -100,7 +101,7 @@ export function runHubCommand(run: ChatRun, roomId: string, line: string, refs: 
   const s = new HeadlessScreen(run, roomId, { user: ctx.user, boardId: ctx.boardId, hello: { kitty: false }, markDirty: () => undefined }, filesDir);
   s.model.handle = ctx.handle;
   if (roomId) s.model.room = s.tryRun(false, (db, c) => listMemberships(db, c).find((r) => r.roomId === roomId)?.name) ?? '';
-  s.model.lines = refs.map((r, i) => ({ ...newLine(SYSTEM, '', r.user, ''), id: r.id, number: i + 1 }));
+  s.model.lines = refs.map((r, i) => ({ ...newLine(SYSTEM, '', r.user, ''), id: r.id, number: r.n ?? i + 1 }));
   const before = s.model.lines;
   s.prefsLoad();
   loadCustomEmoji(s);
