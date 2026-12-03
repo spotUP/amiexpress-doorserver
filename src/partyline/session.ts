@@ -129,6 +129,29 @@ export interface SessionDeps {
 const PLP_MEDIA_BACKLOG = 256 * 1024;
 type State = 'hello' | 'auth' | 'live' | 'closed';
 
+/** How long the first paint waits for the board's new size after `terminal-mode wide` (telnet/ssh boards may send none). */
+export const START_HOLD_MS = 1000;
+
+const biggerThanFixed = (cols: number, rows: number): boolean => cols > 80 || rows > 25;
+
+/**
+ * Matrix row 14: the one start-mode policy for every board door (PL and PLAMIGA only apply the T line).
+ * /chat opens responsive whatever the board default (sysop 2026-12-02); then this door's Responsive Doors
+ * override, the call's Alt+Enter choice or the board setting; left alone, a web caller or a terminal bigger
+ * than 80x25 opens responsive. `forced`: asked for, so a small web window does not fall back to 80x25.
+ */
+export function startMode(h: PlpHello): { wide: boolean; forced: boolean } {
+  const door = h.responsive?.choice;
+  if (h.chatOnly || door === 'on') return { wide: true, forced: true };
+  if (door === 'off') return { wide: false, forced: true };
+  if (h.wide === true || h.responsive?.board === 'on') return { wide: true, forced: true };
+  if (h.wide === false) return { wide: false, forced: true };
+  return { wide: h.conn === 'web' || biggerThanFixed(h.wireCols ?? h.cols, h.wireRows ?? h.rows), forced: false };
+}
+
+/** The first paint held while the board switches the caller's terminal to responsive (sysop 2026-11-19: no 80x25 flash). */
+interface StartHold { timer: NodeJS.Timeout; user: string; boardId: string; hello: PlpHello; forced: boolean; keys: Buffer[] }
+
 export class PartylineSession {
   readonly id = newId('pl');
   sid: string | null = null;
@@ -146,6 +169,7 @@ export class PartylineSession {
   private lastFlush = 0;
   private timer: NodeJS.Timeout | null = null;
   private loginTimer: NodeJS.Timeout | null;
+  private hold: StartHold | null = null;
 
   constructor(private readonly sock: Duplex, private readonly deps: SessionDeps) {
     sock.on('data', (chunk: Buffer) => this.onData(chunk));
@@ -211,11 +235,17 @@ export class PartylineSession {
     }
     switch (f.type) {
       case PLP_CLIENT.INPUT:
-        this.screen!.input(f.payload);
+        if (this.hold) this.hold.keys.push(f.payload);
+        else this.screen!.input(f.payload);
         return;
       case PLP_CLIENT.RESIZE: {
         const m = /^(\d+)\s*x\s*(\d+)$/.exec(f.payload.toString('latin1').trim());
-        if (m) {
+        if (m && this.hold) {
+          const size: [number, number] = [Math.min(Number(m[1]), 255) || 80, Math.min(Number(m[2]), 255) || 25];
+          // A web board's first resize still carries the old size; the switched terminal's own size follows it.
+          const h = this.hold.hello;
+          if (h.conn !== 'web' || size[0] !== h.cols || size[1] !== h.rows) this.releaseHold(size);
+        } else if (m) {
           this.screen!.resize(Math.min(Number(m[1]), 255) || 80, Math.min(Number(m[2]), 255) || 25);
           this.markDirty(true);
         }
@@ -232,13 +262,13 @@ export class PartylineSession {
         return;
       }
       case PLP_CLIENT.UPLOAD:
-        this.screen!.upload?.(f.payload);
+        this.screen?.upload?.(f.payload);
         // The relay's ZModem receive wrote its prompt and headers straight to the caller's terminal, outside this
         // screen (the scroll put them over the status bar): repaint every cell, as LIVECHAT68's upload_finished does.
         this.markDirty(true);
         return;
       case PLP_CLIENT.MEDIA:
-        if (this.hello?.media) this.screen!.media?.(f.payload);
+        if (this.hello?.media) this.screen?.media?.(f.payload);
         return;
       case PLP_CLIENT.PING:
         this.send(PLP_HUB.PONG, f.payload);
@@ -307,6 +337,31 @@ export class PartylineSession {
 
   private enterChat(sid: string, user: string, boardId: string, hello: PlpHello): void {
     this.sid = sid;
+    // A direct client (no board) has no board terminal to switch.
+    const mode = hello.board ? startMode(hello) : { wide: hello.wide === true, forced: true };
+    if (!hello.board || !mode.wide) return this.openScreen(user, boardId, { ...hello, wide: mode.wide });
+    this.send(PLP_HUB.CTRL, 'terminal-mode wide');
+    const timer = setTimeout(() => this.releaseHold(null), START_HOLD_MS);
+    timer.unref?.();
+    this.hold = { timer, user, boardId, hello: { ...hello, wide: true }, forced: mode.forced, keys: [] };
+  }
+
+  /** The board's new size came back (or the wait ran out): open the screen at its real size and paint once. */
+  private releaseHold(size: [number, number] | null): void {
+    const h = this.hold;
+    if (!h) return;
+    this.hold = null;
+    clearTimeout(h.timer);
+    if (this.state !== 'live') return;
+    // A web window no bigger than 80x25 keeps the board's 80x25 unless responsive was asked for.
+    const fall = !h.forced && !biggerThanFixed(...(size ?? [h.hello.wireCols ?? h.hello.cols, h.hello.wireRows ?? h.hello.rows]));
+    if (fall) this.send(PLP_HUB.CTRL, 'terminal-mode fixed');
+    this.openScreen(h.user, h.boardId, { ...h.hello, wide: !fall, ...(size && !fall ? { cols: size[0], rows: size[1] } : {}) });
+    for (const k of h.keys) this.screen?.input(k);
+  }
+
+  private openScreen(user: string, boardId: string, hello: PlpHello): void {
+    const sid = this.sid!;
     try {
       this.screen = this.deps.screen({ sid, user, boardId, hello, renewed: (fresh) => { if (this.state === 'live') this.sid = fresh; }, markDirty: () => this.markDirty(), quit: () => this.quitAfterOutput(), ctrl: (t) => this.send(PLP_HUB.CTRL, t), sound: (c) => this.send(PLP_HUB.SOUND, c), media: hello.media ? (p) => this.sendMedia(p) : undefined });
     } catch (err) {
@@ -443,8 +498,10 @@ export class PartylineSession {
     this.state = 'closed';
     if (this.timer) clearTimeout(this.timer);
     if (this.loginTimer) clearTimeout(this.loginTimer);
+    if (this.hold) clearTimeout(this.hold.timer);
     this.timer = null;
     this.loginTimer = null;
+    this.hold = null;
     this.screen?.close?.();
     this.deps.onClose(this);
   }

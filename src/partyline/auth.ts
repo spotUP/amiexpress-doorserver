@@ -35,6 +35,13 @@ export function parseResponsive(v: string | undefined): PlpHello['responsive'] {
   return m ? { board: m[1] as 'on' | 'off', choice: m[2] as 'default' | 'on' | 'off', door: m[3] } : undefined;
 }
 
+/** `wire=COLSxROWS`, each 1..255; anything else is absent. */
+function wireSize(v: string | undefined): { wireCols?: number; wireRows?: number } {
+  const m = /^(\d{1,3})x(\d{1,3})$/.exec(v ?? '');
+  const c = Number(m?.[1]), r = Number(m?.[2]);
+  return m && c >= 1 && c <= 255 && r >= 1 && r <= 255 ? { wireCols: c, wireRows: r } : {};
+}
+
 /** Unknown keys are ignored; missing ones take defaults. Board and handle are checked in verifyAuth. */
 export function parseHello(payload: Buffer): PlpHello {
   const kv = parseKv(payload);
@@ -50,7 +57,8 @@ export function parseHello(payload: Buffer): PlpHello {
     rows: Math.min(int(kv.get('rows'), 25) || 25, 255),
     charset: oneOf(kv.get('charset'), ['latin1', 'utf8'] as const, 'latin1'),
     kitty: flag(kv.get('kitty')),
-    wide: flag(kv.get('wide')),
+    wide: kv.get('wide') === '1' ? true : kv.get('wide') === '0' ? false : undefined,
+    ...wireSize(kv.get('wire')),
     responsive: parseResponsive(kv.get('responsive')),
     chatOnly: flag(kv.get('chatonly')),
     mouse: flag(kv.get('mouse')),

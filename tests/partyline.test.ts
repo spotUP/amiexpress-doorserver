@@ -264,7 +264,7 @@ describe('live loop', () => {
 
   it('hands the screen the caller kitty flag and connection type, telnet when unknown', async () => {
     const a = await dial(false);
-    await login(a, { extra: { kitty: 1, conn: 'web' } });
+    await login(a, { extra: { kitty: 1, conn: 'web', wide: 0 } });
     const b = await dial(false);
     await login(b, { extra: { conn: 'modem' } });
     expect([screens[0].hello.kitty, screens[0].hello.conn]).toEqual([true, 'web']);
@@ -416,5 +416,58 @@ describe('media (M frames)', () => {
     const n = (c as unknown as { frames: PlpFrame[] }).frames.filter((f) => f.type === 'M').length;
     expect(n).toBeGreaterThan(0);
     expect(n).toBeLessThan(3000);
+  });
+});
+
+describe('start mode and the held first paint (matrix row 14)', () => {
+  const ctrl = (f: PlpFrame): string => f.payload.toString('latin1');
+  const settle = (ms = 150): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+  it('a web caller opens responsive: the hub asks the board, then paints once at the new size', async () => {
+    const c = await dial(false);
+    await login(c, { extra: { conn: 'web' } });
+    expect(ctrl(await c.next('T'))).toBe('terminal-mode wide');
+    await settle();
+    expect(c.frames.filter((f) => f.type === 'D')).toEqual([]);
+    c.send('R', '80x25'); // the web board's first resize still carries the old size
+    await settle();
+    expect(c.frames.filter((f) => f.type === 'D')).toEqual([]);
+    c.send('R', '132x40');
+    expect(text(await c.next('D'))).toBe('v0');
+    expect(renders).toHaveLength(1);
+    expect(screens[0].hello).toMatchObject({ cols: 132, rows: 40, wide: true });
+    c.sock.destroy();
+  });
+
+  it('a web window no bigger than 80x25 falls back to 80x25 when the wait runs out', async () => {
+    const c = await dial(false);
+    await login(c, { extra: { conn: 'web' } });
+    expect(ctrl(await c.next('T'))).toBe('terminal-mode wide');
+    expect(ctrl(await c.next('T', 3000))).toBe('terminal-mode fixed');
+    expect(text(await c.next('D'))).toBe('v0');
+    expect(screens[0].hello).toMatchObject({ cols: 80, rows: 25, wide: false });
+    c.sock.destroy();
+  });
+
+  it('a caller who chose 80x25 this call opens at once with no switch', async () => {
+    const c = await dial(false);
+    await login(c, { extra: { conn: 'web', wide: 0 } });
+    expect(text(await c.next('D'))).toBe('v0');
+    expect(c.frames.filter((f) => f.type === 'T')).toEqual([]);
+    expect(screens[0].hello.wide).toBe(false);
+    c.sock.destroy();
+  });
+
+  it('keys typed while the paint is held reach the screen after it', async () => {
+    const c = await dial(false);
+    await login(c, { extra: { conn: 'telnet', wire: '120x50' } });
+    expect(ctrl(await c.next('T'))).toBe('terminal-mode wide');
+    c.send('K', 'x');
+    await settle();
+    expect(screens).toHaveLength(0);
+    c.send('R', '120x50'); // telnet: any resize ends the hold
+    expect(text(await c.next('D'))).toBe('v0');
+    expect(screens[0].hello).toMatchObject({ cols: 120, rows: 50, wide: true });
+    c.sock.destroy();
   });
 });
