@@ -16,7 +16,8 @@ import { openPreview } from '../chat/files';
 import fs from 'fs';
 import { SurfaceError } from '../achievements/errors';
 import { CMD_HELP } from './ui/slash';
-import { EMOJI, emojiBuiltin, NOTE, roomTag, SIDE_USER } from './ui/model';
+import { BUILTIN_EMOJI, emojiFace } from '../chat/emoji-table';
+import { emojiBuiltin, NOTE, roomTag, SIDE_USER } from './ui/model';
 import { stamp } from './ui/screen';
 import type { HubScreen } from './ui/screen';
 
@@ -27,7 +28,7 @@ import type { HubScreen } from './ui/screen';
 export type CommandScreen = Pick<HubScreen, 'systemLine' | 'note' | 'tryRun' | 'run' | 'roomId' | 'dmThread' | 'dmPeer' | 'model' | 'prefs'
   | 'prefsSave' | 'over' | 'filesDir' | 'shared' | 'imageEmoji' | 'joinRoom' | 'sendRoomLine' | 'openPicker' | 'settingsOpen' | 'searchOpen'
   | 'canvasOpen' | 'viewKittyOpen'> & {
-  info: { user: string; boardId: string; hello: { kitty: boolean }; markDirty(): void };
+  info: { user: string; boardId: string; hello: { kitty: boolean; charset?: string }; markDirty(): void };
   av: { command(cmd: string, rest: string): void };
 };
 
@@ -556,24 +557,11 @@ function markUnreadTyped(s: CommandScreen): void {
 }
 
 // ---- emoji, emojis, customemoji (livechat.c emoji_search_typed, emojis_typed, customemoji_typed) ----
-/** livechat_ui.c emoji_table: category (0 Emotions, 1 Actions, 2 Symbols, 3 Special) and keywords per ui/model EMOJI code. */
-const EMOJI_META: Record<string, [number, string]> = {
-  ':smile:': [0, 'happy, grin'], ':grin:': [0, 'big, smile, laugh'], ':joy:': [0, 'laugh, lol'], ':wink:': [0, 'flirt'], ':heart:': [0, 'love'],
-  ':sad:': [0, 'unhappy, frown'], ':cry:': [0, 'tears, sob'], ':shock:': [0, 'surprised, wow'], ':angry:': [0, 'mad, furious'],
-  ':cool:': [0, 'sunglasses, awesome'], ':tongue:': [0, 'playful, silly'], ':kiss:': [0, 'love, romance'], ':blush:': [0, 'shy, embarrassed'],
-  ':confused:': [0, 'unsure, puzzled'], ':neutral:': [0, 'meh, okay'], ':surprised:': [0, 'wow, shocked'], ':evil:': [0, 'devil, mischief'],
-  ':angel:': [0, 'innocent, halo'], ':tableflip:': [1, 'rage, flip, angry'], ':unflip:': [1, 'calm, fix'], ':shrug:': [1, 'dunno, whatever'],
-  ':fight:': [1, 'battle, fite'], ':dance:': [1, 'party'], ':hug:': [1, 'cuddle, embrace'], ':run:': [1, 'flee, escape'], ':wave:': [1, 'hello, bye'],
-  ':facepalm:': [1, 'disappointed, sigh'], ':thumbsup:': [2, 'yes, ok, good'], ':thumbsdown:': [2, 'no, bad'], ':fire:': [2, 'hot, lit'],
-  ':star:': [2, 'favorite'], ':check:': [2, 'yes, done'], ':x:': [2, 'no, fail'], ':skull:': [2, 'death, pirate'], ':music:': [2, 'song, note'],
-  ':heart2:': [2, 'love, like'], ':diamond:': [2, 'gem, shine'], ':arrow:': [2, 'next, go'], ':warning:': [2, 'caution, alert'],
-  ':lightning:': [2, 'power, fast'], ':amiga:': [3, 'boing, retro, computer'], ':bbs:': [3, 'board, system'], ':door:': [3, 'game, app'],
-};
 const EMOJI_CATS: [string, number][] = [['emotions', 0], ['emotion', 0], ['actions', 1], ['action', 1], ['symbols', 2], ['symbol', 2], ['special', 3]];
 const CAT_NAMES = ['Emotions', 'Actions', 'Symbols', 'Special'];
 interface EmojiEntry { code: string; face: string; cat: number; keywords: string }
 export const allEmoji = (s: CommandScreen): EmojiEntry[] => [
-  ...EMOJI.map(([code, face]) => ({ code, face, cat: EMOJI_META[code]?.[0] ?? 3, keywords: EMOJI_META[code]?.[1] ?? '' })),
+  ...BUILTIN_EMOJI.map((e) => ({ code: `:${e.name}:`, face: emojiFace(e, s.model.utf8), cat: e.cat, keywords: e.keywords })),
   ...s.model.customEmoji.map((e) => ({ code: `:${e.name}:`, face: e.ascii, cat: 3, keywords: 'custom' })),
   ...s.imageEmoji.map((n) => ({ code: `:${n}:`, face: `:${n}:`, cat: 3, keywords: 'custom' })),
 ];
@@ -581,6 +569,7 @@ const emojiLine = (e: EmojiEntry): string => `  ${e.face}  ${e.code} (${e.keywor
 
 /** load_custom_emoji: the hub's custom emoji, so ":name:" in a message shows its ascii face. Best effort. */
 export function loadCustomEmoji(s: CommandScreen): void {
+  s.model.utf8 = s.info.hello.charset === 'utf8';
   const rows = s.tryRun(false, (db, ctx) => listEmoji(db, ctx));
   s.imageEmoji = (rows ?? []).filter((r) => r.ascii === '' && r.display !== '').map((r) => r.name);
   s.model.customEmoji = (rows ?? []).filter((r) => r.ascii !== '').map((r) => ({ name: r.name, ascii: r.ascii }));

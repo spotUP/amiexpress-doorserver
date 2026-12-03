@@ -40,6 +40,7 @@ import { setChatChannel } from './board-rooms';
 import { runHubCommand, type CommandRef } from './command';
 import type { Body } from './store';
 import { requireSysop } from './permissions';
+import { builtinRows } from './emoji-table';
 import { DISCORD_INVITE_LINE } from '../partyline/ui/overlays';
 
 interface AccountRequest extends BoardRequest {
@@ -762,12 +763,15 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
       return { recs, rooms: typeof req.query.room === 'string' ? [req.query.room] : [] };
     })(req, res));
   router.get('/emoji', (req: Request, res: Response) => {
-    res.json(run(req, false, (db, ctx) => store.listEmoji(db, ctx)));
+    // ?builtin=1 appends the hub shortcode table (emoji-table.ts), the one table every client renders from.
+    const rows = run(req, false, (db, ctx) => store.listEmoji(db, ctx));
+    res.json(req.query.builtin === '1' ? [...rows, ...builtinRows()] : rows);
   });
   // The 68K door's list: image data URLs do not fit its reply buffer, so the text form carries only the text fields.
   router.get('/emoji.txt', (req: Request, res: Response) => {
     const out = run(req, false, (db, ctx) => ({ rev: headSeq(db), rows: store.listEmoji(db, ctx) }));
-    sendText(res, renderText('EMOJI', out.rev, out.rows.map((r) => [r.name, r.display, r.ascii])));
+    const rows = req.query.builtin === '1' ? [...out.rows, ...builtinRows()] : out.rows;
+    sendText(res, renderText('EMOJI', out.rev, rows.map((r) => [r.name, r.display, r.ascii])));
   });
   // A board relays its own BBS activity; board auth only, no chat session.
   router.post('/bbs-events', (req: Request, res: Response) => {

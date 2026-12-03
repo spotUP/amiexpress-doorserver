@@ -8,6 +8,7 @@
  * Types here are local to ui/ until the P1 contract (contract/partyline-types.ts) lands; merge then.
  */
 import { M_FG, M_BOLD, M_PLAIN, M_BASE, M_ATTR, A_UNDERLINE, A_ITALIC, A_REVERSE } from './cells';
+import { builtinEmoji, emojiFace } from '../../chat/emoji-table';
 
 // ---- theme tokens (ui_theme.h UI_T_*) ----
 export const T_GROUND = 0, T_INK = 1, T_CHROME = 2, T_DIM = 3, T_BAR = 4, T_BAR_INK = 5, T_ACCENT = 6,
@@ -159,6 +160,8 @@ export class Model {
   /** lc_set_self: the caller's nick for @mention highlight (C keeps it global). */
   selfNick = '';
   customEmoji: Array<{ name: string; ascii: string }> = [];
+  /** The caller's terminal is UTF-8 (hello charset): emoji codes draw their one-cell glyph where the table has one. */
+  utf8 = false;
   constructor(cols: number, rows: number) { this.cols = cols; this.rows = rows; this.linesChanged(); }
   /** Any line change: the draw's wrap cache keys on linesGen (a clock shared by all models, as in C). */
   linesChanged(): void { this.linesGen = ++linesClock; }
@@ -240,24 +243,18 @@ function styleSet(b: Sb, have: Style, want: Style): void {
 }
 
 // ---- emoji ----
-export const EMOJI: ReadonlyArray<readonly [string, string]> = [
-  [':smile:', ':-)'], [':grin:', ':D'], [':joy:', 'XD'], [':wink:', ';-)'], [':heart:', '<3'], [':sad:', ':-('],
-  [':cry:', ":'-("], [':shock:', ':O'], [':angry:', '>:-('], [':cool:', 'B-)'], [':tongue:', ':P'], [':kiss:', ':-*'],
-  [':blush:', ':-}'], [':confused:', ':-/'], [':neutral:', ':-|'], [':surprised:', ':o'], [':evil:', '>:-)'],
-  [':angel:', 'O:-)'], [':tableflip:', '(>_<)~~ |[__]|'], [':unflip:', '|---| (-_-)'], [':shrug:', '\\(o.O)/'],
-  [':fight:', '(>_<)*'], [':dance:', '\\(^o^)/'], [':hug:', '(>^_^)<'], [':run:', '(>_>)===>'], [':wave:', '(^.^)/'],
-  [':facepalm:', '(>_<;)'], [':thumbsup:', '(Y)'], [':thumbsdown:', '(N)'], [':fire:', '(*)'], [':star:', '*'],
-  [':check:', '[v]'], [':x:', '[x]'], [':skull:', '8X'], [':music:', '~o~'], [':heart2:', '<3'], [':diamond:', '<>'],
-  [':arrow:', '->'], [':warning:', '(!)'], [':lightning:', '/!\\'], [':amiga:', '[A]'], [':bbs:', '[BBS]'], [':door:', '[=>]'],
-];
-export const emojiBuiltin = (code: string): boolean => EMOJI.some(([c]) => c === code);
+/** The hub shortcode table (../../chat/emoji-table.ts) is the one emoji table; a code is `:name:`. */
+export const emojiBuiltin = (code: string): boolean => /^:.+:$/.test(code) && builtinEmoji(code.slice(1, -1)) !== undefined;
 function expandEmoji(m: Model, s: string, cap: number): string {
   let out = '';
   let i = 0;
   outer: while (i < s.length && out.length + 1 < cap) {
     if (s[i] === ':') {
-      for (const [code, text] of EMOJI) {
-        if (s.startsWith(code, i) && out.length + text.length < cap) { out += text; i += code.length; continue outer; }
+      const end = s.indexOf(':', i + 1);
+      const e = end > i + 1 ? builtinEmoji(s.slice(i + 1, end)) : undefined;
+      if (e) {
+        const text = emojiFace(e, m.utf8);
+        if (out.length + text.length < cap) { out += text; i = end + 1; continue outer; }
       }
       for (const e of m.customEmoji) {
         if (s.startsWith(e.name, i + 1) && s[i + 1 + e.name.length] === ':' && out.length + e.ascii.length < cap) {
