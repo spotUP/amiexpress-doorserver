@@ -107,15 +107,18 @@ describe('Partyline telnet run 6 gaps (LIVECHAT parity)', () => {
     expect(HELP_TEXT.some((t) => t.includes(DISCORD_INVITE))).toBe(true);
   });
 
-  it('lists the room members inline under the active room and Up from the first member selects that room (LIVECHAT sidebar-items-builder)', () => {
+  // Sysop 2026-12-02 (88b2864, "users in a right column"): members follow the channels under role headers, no longer
+  // inline under the active room. Up from the first member skips its header back to the last channel row.
+  it('lists the room members after the channels under a role header and Up from the first member reaches the last channel', () => {
     const m = screen.model;
-    const active = m.side.findIndex((s) => s.kind === SIDE_ROOM && s.id === screen.roomId);
-    expect(active).toBeGreaterThanOrEqual(0);
-    expect(m.side[active + 1].kind).toBe(SIDE_USER);
-    expect(m.side.some((s) => s.label === 'USERS')).toBe(false);
-    m.focus = FOCUS_SIDEBAR; m.sideSel = active + 1;
+    const first = m.side.findIndex((s) => s.kind === SIDE_USER);
+    expect(m.sideSplit).toBeGreaterThan(0);
+    expect(first).toBeGreaterThan(m.sideSplit);
+    expect(m.side[first - 1].label).toMatch(/^(SYSOP|OPS|USERS|OFFLINE) - \d+$/); // bob owns the room: OPS
+    const lastRoom = m.side.slice(0, m.sideSplit).map((s) => s.kind).lastIndexOf(SIDE_ROOM);
+    m.focus = FOCUS_SIDEBAR; m.sideSel = first;
     send('\x1b[A');
-    expect(m.sideSel).toBe(active);
+    expect(m.sideSel).toBe(lastRoom);
   });
 
   it('Enter on a same-nick user from another board opens the member menu (isSelf compares the full handle)', () => {
