@@ -39,6 +39,7 @@ import { setChatChannel } from './board-rooms';
 import { runHubCommand, type CommandRef } from './command';
 import type { Body } from './store';
 import { requireSysop } from './permissions';
+import { DISCORD_INVITE_LINE } from '../partyline/ui/overlays';
 
 interface AccountRequest extends BoardRequest {
   account?: accounts.AccountRow;
@@ -272,7 +273,7 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     sendText(res, renderText('COMMAND', 0, [...out.lines.map((l) => ['L', l]), ...out.actions.map((a) => ['A', a])]));
   });
   router.post('/rooms/:id/join', (req: Request, res: Response) => {
-    res.json(run(req, true, (db, ctx) => store.joinRoom(db, ctx, p(req, 'id'))));
+    res.json({ ...run(req, true, (db, ctx) => store.joinRoom(db, ctx, p(req, 'id'))), invite: DISCORD_INVITE_LINE });
   });
   router.post('/rooms/:id/leave', (req: Request, res: Response) => {
     run(req, true, (db, ctx) => store.leaveRoom(db, ctx, p(req, 'id')));

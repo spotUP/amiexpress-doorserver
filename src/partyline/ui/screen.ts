@@ -41,7 +41,7 @@ import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_M
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
   MODAL_MESSAGE, MODAL_NONE, MODAL_PROMPT, MODAL_QUIT, MODAL_RECONNECT, formatItems, OverlayState, pickCats, pickList, pickMove,
-  SEARCH_MAX, SET_ANNOUNCE, SET_DND, SET_DOORS, SET_FILES, SET_ITEMS, SET_LOGINS, SET_MESSAGES, SET_MUTE, SET_ONLINE, SET_STAMPS, SET_TYPING, DISCORD_INVITE } from './overlays';
+  SEARCH_MAX, SET_ANNOUNCE, SET_DND, SET_DOORS, SET_FILES, SET_ITEMS, SET_LOGINS, SET_MESSAGES, SET_MUTE, SET_ONLINE, SET_STAMPS, SET_TYPING, DISCORD_INVITE_LINE } from './overlays';
 import { CMD_HELP, slashComplete, slashGhost, slashMatch, slashPickKind, slashScroll } from './slash';
 import { allEmoji, C_ALIAS, canonical, loadCustomEmoji, RAMP, runCommand } from '../commands';
 import { completeAtMention } from './at-complete';
@@ -576,7 +576,7 @@ export class HubScreen implements PartylineScreen {
     this.cursor = Math.max(this.cursor, r.since);
     this.systemLine(`Joined ${roomTag(r.name, 40)} (${r.members} users)`);
     // Once per session: joinRoom clears the lines, so the invite rides on the first join.
-    if (!this.invited) { this.invited = true; this.systemLine(`Join our Discord server (bridged to Partyline): ${DISCORD_INVITE}`); }
+    if (!this.invited) { this.invited = true; this.systemLine(DISCORD_INVITE_LINE); }
     this.note(ACTIVITY_LINE, `Joined ${roomTag(r.name, 40)}`);
     this.takeHistory(r.id, false, r.lastRead);
     this.readCurrent();

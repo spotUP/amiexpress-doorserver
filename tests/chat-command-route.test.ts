@@ -56,6 +56,8 @@ describe('hub slash command route', () => {
     expect((await cmd(sid, lobby, '/edit 7 third', [{ id, user, n: 7 }])).lines).toEqual([]);
     const hist2 = await request(fx.app).get(`/chat/v1/rooms/${lobby}/history.txt`).set('Authorization', fx.auth).set('X-Chat-Session', sid);
     expect(hist2.text).toMatch(/third/);
+    const joined = await post(`/rooms/${lobby}/join`, sid, {});
+    expect(joined.body.invite).toBe('Join our Discord server (bridged to Partyline): https://discord.gg/7VGHTkbCGW');
     const txt = await post(`/rooms/${lobby}/command.txt`, sid, { line: '/quit' });
     expect(txt.text.split('\r\n')[1]).toBe('A|quit');
   });

@@ -29,6 +29,8 @@ export const SETTINGS_LABELS = ['Show User Logins/Logouts', 'Show File Uploads/D
 /** The TS door's help (board/Doors/livechat help content), voice section left out as in the C. */
 /** The board's permanent Discord invite; the server is bridged to the Partyline rooms. */
 export const DISCORD_INVITE = 'https://discord.gg/7VGHTkbCGW';
+/** Shown once per session after the first room join, on every client (the join reply carries it). */
+export const DISCORD_INVITE_LINE = `Join our Discord server (bridged to Partyline): ${DISCORD_INVITE}`;
 
 export const HELP_TEXT: readonly string[] = [
   '=== LIVECHAT v4.0 - DESKTOP-LEVEL BBS CHAT ===', 'A full-featured multi-user chat system with neo-blessed UI', '',
