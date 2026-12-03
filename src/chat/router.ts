@@ -7,6 +7,7 @@
  * server admin may add `X-Admin-Token: Bearer <jwt>`. Handlers here are glue:
  * the rules live in store.ts, permissions.ts and roles.ts.
  */
+import { eventSentence, MOD_EVENTS } from './event-text';
 import express, { NextFunction, Request, Response } from 'express';
 import { CHAT_CONTRACT_VERSION, CHAT_LIMITS, type AccountAuthReply } from '../../contract/chat-types';
 import { verifyToken } from '../auth';
@@ -439,9 +440,10 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
         // The session may have been replaced or have expired while held; touch it again.
         context(db, req, false);
         const cache = new Map<string, string>();
-        const labels = displayLabels([...events.map((e) => e.user), ...store.memberUsers(db, events.map((e) => e.room_id ?? ''))], botUsers(db));
+        const labels = displayLabels([...events.map((e) => e.user), ...events.filter((e) => MOD_EVENTS.has(e.type)).map((e) => e.ref), ...store.memberUsers(db, events.map((e) => e.room_id ?? ''))], botUsers(db));
+        const label = (u: string): string => (u ? labels.get(u) ?? u : '');
         const text = (e: EventRec): string => (e.type === 'message' || e.type === 'edit' ? markOrigin(e.user, e.text) : e.text);
-        return events.map((e) => [e.seq, e.type, e.label, e.user, e.ref, e.at, roleColor(db, cache, e.user), text(e), e.reply_to, e.user ? labels.get(e.user) ?? e.user : '', e.origin_board.toUpperCase()]);
+        return events.map((e) => [e.seq, e.type, e.label, e.user, e.ref, e.at, roleColor(db, cache, e.user), text(e), e.reply_to, label(e.user), e.origin_board.toUpperCase(), eventSentence(e, label(e.user) || 'Someone', label(e.ref) || 'a moderator')]);
       });
       // A 68K reply buffer is 8 KB: stop before the reply passes maxBytes and let the client poll on from the last seq.
       const fitted = fitRows(out, clampMaxBytes(req.query.maxBytes));
@@ -730,6 +732,11 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   });
   router.get('/search', (req: Request, res: Response) => {
     res.json(run(req, false, (db, ctx) => store.search(db, ctx, req.query)));
+  });
+  // The native client's search: the same hub parse (from: in: has: before: after:), one row per hit.
+  router.get('/search.txt', (req: Request, res: Response) => {
+    const out = run(req, false, (db, ctx) => ({ rev: headSeq(db), rows: store.search(db, ctx, req.query) }));
+    sendText(res, renderText('SEARCH', out.rev, out.rows.map((h) => ['#' + h.room, h.user, new Date(h.at).toISOString().slice(0, 16).replace('T', ' '), h.content])));
   });
   // ---- user notes and per-user history (Partyline Add Note / View History) ----
   router.post('/users/:user/notes', (req: Request, res: Response) => {

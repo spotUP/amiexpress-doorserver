@@ -43,6 +43,11 @@ describe('pins and search filters', () => {
     const full = (await call('get', `/search?q=amiga&user=${encodeURIComponent(bobs[0].user)}`, a)).body as unknown[];
     expect(full).toHaveLength(1);
     expect((await call('get', '/search?q=amiga&user=carol', a)).body).toEqual([]);
+    // The native client's text form runs the same parse: one row per hit, room|user|at|content.
+    const txt = await call('get', `/search.txt?q=${encodeURIComponent('amiga from:bob')}`, a);
+    const lines = String(txt.text).trim().split('\r\n');
+    expect(lines[0]).toMatch(/^SEARCH\|\d+\|\d+\|1$/);
+    expect(lines[1]).toMatch(/^#lobby\|bob@[^|]+\|\d{4}-\d\d-\d\d \d\d:\d\d\|amiga forever$/);
   });
 
   it('applies the typed from: in: has: before: after: filters for every client (parity row 32)', async () => {

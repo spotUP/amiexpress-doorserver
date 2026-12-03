@@ -8,6 +8,7 @@
  * poll); the screen then fetches what this session may see since its cursor,
  * the way livechat.c take_events reads a poll reply.
  */
+import { eventSentence } from '../../chat/event-text';
 import type Database from 'better-sqlite3';
 import { StringDecoder } from 'string_decoder';
 import { withAchievementsDb } from '../../achievements/db';
@@ -853,7 +854,7 @@ export class HubScreen implements PartylineScreen {
       this.takeBbsEvent(e);
     } else if ((e.type === 'joined' || e.type === 'left') && inRoom) {
       const joined = e.type === 'joined', who = this.shown(e).slice(0, 24);
-      m.addLine(newLine(SYSTEM, '', '', `${who} ${joined ? 'joined' : 'left'} the room`));
+      m.addLine(newLine(SYSTEM, '', '', eventSentence(e, who, '')));
       m.addLine(newLine(ACTIVITY_LINE, stamp(e.at), '', `${who} ${joined ? 'joined' : 'left'}`));
     } else if (e.type === 'edit') {
       const l = m.lines.find((x) => x.id === e.ref);
@@ -885,7 +886,7 @@ export class HubScreen implements PartylineScreen {
         m.addLine(newLine(SYSTEM, '', '', `Discord mirror switched ${e.text === '1' ? 'ON' : 'OFF'} for ${e.ref.toUpperCase()}.`));
     } else if (e.type === 'topic' && inRoom) {
       m.paneLabel = `${m.room.slice(0, 40)} - ${e.text.slice(0, 50)}`;
-      m.addLine(newLine(SYSTEM, '', '', `${(e.user || 'Someone').slice(0, 24)} set the topic: ${e.text.slice(0, 200)}`));
+      m.addLine(newLine(SYSTEM, '', '', eventSentence({ type: e.type, text: e.text.slice(0, 200) }, (e.user || 'Someone').slice(0, 24), '')));
     }
   }
 
