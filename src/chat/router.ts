@@ -36,6 +36,7 @@ import * as notes from './notes';
 import * as voice from './voice';
 import { RELAY_MAX_BYTES } from './voice-relay';
 import { setChatChannel } from './board-rooms';
+import { runHubCommand, type CommandRef } from './command';
 import type { Body } from './store';
 import { requireSysop } from './permissions';
 
@@ -257,6 +258,18 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   });
   router.post('/rooms', (req: Request, res: Response) => {
     res.status(201).json(run(req, true, (db, ctx) => store.createRoom(db, ctx, body(req))));
+  });
+  // ---- one slash-command parser for every client (partyline/commands.ts on a headless screen) ----
+  const command = (req: Request) => {
+    const b = body(req) as { line?: unknown; refs?: unknown };
+    const refs = Array.isArray(b.refs) ? (b.refs as CommandRef[]).filter((r) => r && typeof r.id === 'string').map((r) => ({ id: r.id, user: String(r.user ?? '') })) : [];
+    return runHubCommand((write, fn) => run(req, write, fn), p(req, 'id'), String(b.line ?? ''), refs, filesDir);
+  };
+  router.post('/rooms/:id/command', (req: Request, res: Response) => { res.json(command(req)); });
+  // Native: L|line rows, then A|action rows (render.ts escapes the pipes).
+  router.post('/rooms/:id/command.txt', (req: Request, res: Response) => {
+    const out = command(req);
+    sendText(res, renderText('COMMAND', 0, [...out.lines.map((l) => ['L', l]), ...out.actions.map((a) => ['A', a])]));
   });
   router.post('/rooms/:id/join', (req: Request, res: Response) => {
     res.json(run(req, true, (db, ctx) => store.joinRoom(db, ctx, p(req, 'id'))));

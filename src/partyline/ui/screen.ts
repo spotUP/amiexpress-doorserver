@@ -54,7 +54,7 @@ import type { RenderMode } from '../voice-video';
 /** A store call that failed outright (not a refusal): the caller's action did not happen. */
 export const STORE_FAILED = 'Partyline could not reach its message store. Try again in a moment.';
 
-const SHOW_ERROR: Partial<Record<string, string>> = {
+export const SHOW_ERROR: Partial<Record<string, string>> = {
   muted: 'You are muted in this room.',
   moderated: 'Room is moderated (+m); you need voice (+v) or op (+o) to speak',
   banned: 'You are banned from this room.',

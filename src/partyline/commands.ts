@@ -20,13 +20,24 @@ import { EMOJI, emojiBuiltin, NOTE, roomTag, SIDE_USER } from './ui/model';
 import { stamp } from './ui/screen';
 import type { HubScreen } from './ui/screen';
 
+/**
+ * What a command needs of its screen: the PLP door's HubScreen, or the chat/v1
+ * command endpoint's headless screen (../chat/command.ts) for web and native.
+ */
+export type CommandScreen = Pick<HubScreen, 'systemLine' | 'note' | 'tryRun' | 'run' | 'roomId' | 'dmThread' | 'dmPeer' | 'model' | 'prefs'
+  | 'prefsSave' | 'over' | 'filesDir' | 'shared' | 'imageEmoji' | 'joinRoom' | 'sendRoomLine' | 'openPicker' | 'settingsOpen' | 'searchOpen'
+  | 'canvasOpen' | 'viewKittyOpen'> & {
+  info: { user: string; boardId: string; hello: { kitty: boolean }; markDirty(): void };
+  av: { command(cmd: string, rest: string): void };
+};
+
 export const C_ALIAS: Record<string, string> = { l: 'rooms', list: 'rooms', w: 'who', j: 'join', n: 'create', np: 'create', h: 'help', d: 'msg', 'clear-room': 'clear-room', clearroom: 'clear-room', 'archive-room': 'archive-room', 'mark-unread': 'mark-unread' };
 const C_DROP = new Set(['users', 'channels', '+1', '-1', 'heart', 'fire']);
 
 export const RAMP = ' .:-=+*#%@';
 
 /** livechat.c draw_typed and view_typed. The canvas is ./ui/canvas.ts (joining an art room opens it); /upload lives in ../media.ts. */
-function drawViewTyped(s: HubScreen, cmd: string, rest: string): void {
+function drawViewTyped(s: CommandScreen, cmd: string, rest: string): void {
   if (cmd === 'draw') {
     const kindOf = (id: string): string => s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, id)?.kind ?? '') ?? '';
     if (rest === '') { if (kindOf(s.roomId) === 'art') s.canvasOpen(); else s.systemLine('Usage: /draw <art channel>  (art channels are marked [A] in the sidebar)'); return; }
@@ -55,7 +66,7 @@ function drawViewTyped(s: HubScreen, cmd: string, rest: string): void {
 }
 
 /** livechat.c discord_typed: show the board's Discord mirror, or (sysop only) switch it. */
-function discordTyped(s: HubScreen, rest: string): void {
+function discordTyped(s: CommandScreen, rest: string): void {
   const arg = firstWord(rest);
   if (arg === 'join' || arg === 'status') { discordJoinTyped(s, arg, afterWord(rest)); return; }
   if (arg !== '' && arg !== 'on' && arg !== 'off') { s.systemLine('Usage: /discord [on|off|join|status]'); return; }
@@ -72,7 +83,7 @@ function discordTyped(s: HubScreen, rest: string): void {
  * lists this board's links. With no (or a bad) channel id, show the bot
  * invite link so the sysop can add the bot first.
  */
-function discordJoinTyped(s: HubScreen, cmd: string, rest: string): void {
+function discordJoinTyped(s: CommandScreen, cmd: string, rest: string): void {
   const sysop = s.tryRun(false, (_db, ctx) => ctx.sysop || ctx.admin);
   if (sysop === undefined) return;
   if (!sysop) { s.systemLine('Only the sysop can link Discord channels.'); return; }
@@ -121,7 +132,7 @@ const nickOf = (s: string): string => s.replace(/^@/, '');
 /** help_for: one command's description and usage. The hub's /discord also
  * takes join|status (the doors only offer on|off), so say so here; the
  * CMD_HELP row itself stays byte-identical to the C door (grid test). */
-function helpFor(s: HubScreen, want: string): void {
+function helpFor(s: CommandScreen, want: string): void {
   const row = CMD_HELP.find(([name, aliases]) => name === want || aliases.split(',').includes(want));
   if (!row) { s.systemLine(`Unknown: ${want.slice(0, 60)}`); return; }
   s.systemLine(`/${row[0]} - ${row[2].slice(0, 100)}`);
@@ -129,10 +140,10 @@ function helpFor(s: HubScreen, want: string): void {
   if (row[0] === 'discord') s.systemLine('/discord join <channel id> | /discord status  (sysop links a channel)');
 }
 
-const usage = (s: HubScreen, text: string): void => s.systemLine(`Error: Usage: ${text}`);
+const usage = (s: CommandScreen, text: string): void => s.systemLine(`Error: Usage: ${text}`);
 
 /** join_typed: a name (with or without #) or a room id. */
-function joinTyped(s: HubScreen, rest: string): void {
+function joinTyped(s: CommandScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
   if (a === '') { s.systemLine('Usage: /join room'); return; }
   const hit = s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
@@ -140,7 +151,7 @@ function joinTyped(s: HubScreen, rest: string): void {
 }
 
 /** leave_room. */
-function leaveTyped(s: HubScreen): void {
+function leaveTyped(s: CommandScreen): void {
   if (!s.roomId) { s.systemLine('You are not in a channel.'); return; }
   const id = s.roomId, name = s.model.room;
   if (s.tryRun(true, (db, ctx) => { leaveRoom(db, ctx, id); return true; }) === undefined) return;
@@ -152,14 +163,14 @@ function leaveTyped(s: HubScreen): void {
   s.systemLine(`Left ${roomTag(name, 40)}`);
 }
 
-function listRoomsTyped(s: HubScreen): void {
+function listRoomsTyped(s: CommandScreen): void {
   const rooms = s.tryRun(false, (db, ctx) => listRooms(db, ctx))?.filter((r) => !isStatusRoom(r.name)); // board status feeds stay out of room lists (sysop 2026-12-02)
   if (!rooms) return;
   s.systemLine(`Found ${rooms.length} room${rooms.length === 1 ? '' : 's'}`);
   for (const r of rooms) s.systemLine(`${roomTag(r.name, 30)} (${r.id.slice(0, 40)})`);
 }
 
-function listWho(s: HubScreen): void {
+function listWho(s: CommandScreen): void {
   const rows = s.tryRun(false, (db, ctx) => whoRows(db, ctx));
   if (!rows) return;
   s.systemLine('Who is on');
@@ -167,7 +178,7 @@ function listWho(s: HubScreen): void {
   if (rows.length === 0) s.systemLine('Nobody is on');
 }
 
-function statusTyped(s: HubScreen, rest: string): void {
+function statusTyped(s: CommandScreen, rest: string): void {
   const word = firstWord(rest) || 'online';
   if (!['online', 'away', 'busy', 'dnd'].includes(word)) { usage(s, '/status [online|away|busy|dnd] [message]'); return; }
   const text = afterWord(rest);
@@ -175,7 +186,7 @@ function statusTyped(s: HubScreen, rest: string): void {
   s.systemLine(`Status set to ${word}${text !== '' ? ': ' : ''}${text.slice(0, 100)}`);
 }
 
-function ignoreSet(s: HubScreen, arg: string, on: boolean): void {
+function ignoreSet(s: CommandScreen, arg: string, on: boolean): void {
   const nick = nickOf(arg);
   // target_user: a bare handle means a user of this board.
   const full = (user: string): string => (nick.includes('@') ? nick : `${nick}${user.includes('@') ? user.slice(user.indexOf('@')) : ''}`);
@@ -188,7 +199,7 @@ function ignoreSet(s: HubScreen, arg: string, on: boolean): void {
 }
 
 /** target_user: a bare handle means a user of this board (handle@BOARD). */
-const targetOf = (s: HubScreen, arg: string): { user: string; shown: string } => {
+const targetOf = (s: CommandScreen, arg: string): { user: string; shown: string } => {
   const shown = nickOf(arg);
   const suffix = s.info.user.includes('@') ? s.info.user.slice(s.info.user.indexOf('@')) : '';
   return { user: shown.includes('@') ? shown : `${shown}${suffix}`, shown };
@@ -200,7 +211,7 @@ const MOD_USAGE: Record<string, string> = {
 };
 
 /** moderate_typed: the hub store checks the level; its refusal prints as a system line. */
-function moderateTyped(s: HubScreen, cmd: string, rest: string): void {
+function moderateTyped(s: CommandScreen, cmd: string, rest: string): void {
   let a = firstWord(rest), action = cmd;
   if ((cmd === 'op') && a.startsWith('-')) { action = 'deop'; a = a.slice(1); }
   if (a === '' || a === '@') { usage(s, MOD_USAGE[cmd]); return; }
@@ -217,7 +228,7 @@ function moderateTyped(s: HubScreen, cmd: string, rest: string): void {
 }
 
 /** invite_typed: /invite /uninvite @user [#room]. */
-function inviteTyped(s: HubScreen, add: boolean, rest: string): void {
+function inviteTyped(s: CommandScreen, add: boolean, rest: string): void {
   const a = firstWord(rest);
   if (a === '') { usage(s, add ? '/invite @user [#room]' : '/uninvite @user [#room]'); return; }
   const r = firstWord(afterWord(rest)).replace(/^#/, '');
@@ -228,7 +239,7 @@ function inviteTyped(s: HubScreen, add: boolean, rest: string): void {
 }
 
 /** whois_typed. */
-function whoisTyped(s: HubScreen, rest: string): void {
+function whoisTyped(s: CommandScreen, rest: string): void {
   const a = firstWord(rest);
   if (a === '') { usage(s, '/whois @user'); return; }
   const { user, shown } = targetOf(s, a);
@@ -247,7 +258,7 @@ function whoisTyped(s: HubScreen, rest: string): void {
  * asks the caller's board (PLP T `note <user>\t<text>`); the relay answers U `note ok|fail <user>`.
  * A handle with a space is taken whole when it is a listed user (longest match), else the name is the first word.
  */
-function noteTyped(s: HubScreen, rest: string): void {
+function noteTyped(s: CommandScreen, rest: string): void {
   const a = noteTarget(s, rest);
   const text = rest.slice(rest.indexOf(a) + a.length).replace(/[\x00-\x1f\x7f]/g, '').trim();
   if (a === '') { usage(s, '/note @user <text>'); return; }
@@ -268,7 +279,7 @@ function noteTyped(s: HubScreen, rest: string): void {
 }
 
 /** The leading handle of `/note` args: the longest sidebar user name followed by a space, else the first word. */
-export function noteTarget(s: HubScreen, rest: string): string {
+export function noteTarget(s: CommandScreen, rest: string): string {
   const t = rest.trim(), bare = t.replace(/^@/, '').toLowerCase();
   const known = s.model.side.filter((x) => x.kind === SIDE_USER).flatMap((x) => [x.label, x.id ?? '']).filter((n) => n.includes(' ')).sort((x, y) => y.length - x.length)
     .find((n) => bare.startsWith(`${n.toLowerCase()} `));
@@ -276,7 +287,7 @@ export function noteTarget(s: HubScreen, rest: string): string {
 }
 
 /** msg_typed: every leading @word is a target; one is a DM, two or more a group DM. */
-function msgTyped(s: HubScreen, rest: string): void {
+function msgTyped(s: CommandScreen, rest: string): void {
   const targets: { user: string; shown: string }[] = [];
   let r = rest;
   while (r.startsWith('@') && targets.length < 10) { targets.push(targetOf(s, firstWord(r))); r = afterWord(r); }
@@ -293,7 +304,7 @@ function msgTyped(s: HubScreen, rest: string): void {
 }
 
 /** motd_typed: no text shows the room's, --clear clears it. */
-function motdTyped(s: HubScreen, rest: string): void {
+function motdTyped(s: CommandScreen, rest: string): void {
   if (rest === '') {
     const id = s.roomId;
     const motd = s.tryRun(false, (db) => (db.prepare('SELECT motd FROM chat_rooms WHERE id = ?').get(id) as { motd: string } | undefined)?.motd ?? '');
@@ -307,7 +318,7 @@ function motdTyped(s: HubScreen, rest: string): void {
 }
 
 /** mode_typed: /mode <+modes> [@user ...]. */
-function modeTyped(s: HubScreen, rest: string): void {
+function modeTyped(s: CommandScreen, rest: string): void {
   const modes = firstWord(rest);
   if (modes === '') { usage(s, '/mode <+modes> [param]  e.g. /mode +i  or /mode +o alice'); return; }
   if (!/^[+-][a-zA-Z]/.test(modes)) { s.systemLine('Error: Mode string must start with + or -'); return; }
@@ -321,7 +332,7 @@ function modeTyped(s: HubScreen, rest: string): void {
 const CREATE_USAGE = '/create #name [topic] [--type text|voice|art] [--private] [--invite-only] [--motd "text"]';
 
 /** create_flags: the first word is the name, other plain words the topic, --motd takes the words up to the next flag. */
-function createTyped(s: HubScreen, rest: string, priv: boolean): void {
+function createTyped(s: CommandScreen, rest: string, priv: boolean): void {
   const words = rest.split(/ +/).filter((w) => w !== '');
   const name = words[0].replace(/^#/, '');
   let kind = 'text', motd = '', isPriv = priv;
@@ -346,7 +357,7 @@ function createTyped(s: HubScreen, rest: string, priv: boolean): void {
 }
 
 /** delete_channel_typed. */
-function deleteChannelTyped(s: HubScreen, rest: string): void {
+function deleteChannelTyped(s: CommandScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
   if (a === '') { usage(s, '/delete #channel'); return; }
   const hit = s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
@@ -359,23 +370,23 @@ function deleteChannelTyped(s: HubScreen, rest: string): void {
 
 // ---- message commands: the number on a pane line maps to the stored message id (C line_by_number) ----
 const digits = (a: string): boolean => /^\d+$/.test(a);
-const lineByNumber = (s: HubScreen, n: number) => (n > 0 ? s.model.lines.find((l) => l.number === n) : undefined);
+const lineByNumber = (s: CommandScreen, n: number) => (n > 0 ? s.model.lines.find((l) => l.number === n) : undefined);
 /** Pane nicks are store users (handle@BOARD), which is ctx.user, not the screen's handle. */
-const ownLast = (s: HubScreen) => {
+const ownLast = (s: CommandScreen) => {
   const me = s.tryRun(false, (_db, ctx) => ctx.user);
   return [...s.model.lines].reverse().find((l) => l.number > 0 && l.id !== '' && l.nick === me);
 };
-const roomLast = (s: HubScreen) => [...s.model.lines].reverse().find((l) => l.number > 0 && l.id !== '');
+const roomLast = (s: CommandScreen) => [...s.model.lines].reverse().find((l) => l.number > 0 && l.id !== '');
 
 /** typed_message: a message number to its line, or the "No such message number." line. */
-function typedMessage(s: HubScreen, a: string) {
+function typedMessage(s: CommandScreen, a: string) {
   const l = lineByNumber(s, parseInt(a, 10));
   if (!l || l.id === '') s.systemLine('No such message number.');
   return l && l.id !== '' ? l : undefined;
 }
 
 /** edit_typed: /edit [msg-id] new text; an id counts only with two or more words. */
-function editTyped(s: HubScreen, rest: string): void {
+function editTyped(s: CommandScreen, rest: string): void {
   if (rest === '') { usage(s, '/edit [msg-id] new text'); return; }
   const a = firstWord(rest);
   let text = rest, l;
@@ -386,7 +397,7 @@ function editTyped(s: HubScreen, rest: string): void {
 }
 
 /** reply_typed: /reply [msg-id] text (alias r), /thread msg-id text (alias t); both send a reply line. */
-function replyTyped(s: HubScreen, rest: string, thread: boolean): void {
+function replyTyped(s: CommandScreen, rest: string, thread: boolean): void {
   const a = firstWord(rest), text0 = afterWord(rest);
   if (thread && digits(a) && text0 === '') { // an id alone opens the thread view
     const l = typedMessage(s, a);
@@ -408,7 +419,7 @@ function replyTyped(s: HubScreen, rest: string, thread: boolean): void {
 }
 
 /** delete_typed: /deletemsg [msg-id]. */
-function deleteMsgTyped(s: HubScreen, rest: string): void {
+function deleteMsgTyped(s: CommandScreen, rest: string): void {
   const a = firstWord(rest);
   if (a !== '' && !digits(a)) { usage(s, '/deletemsg [msg-id]'); return; }
   const l = a !== '' ? typedMessage(s, a) : ownLast(s);
@@ -418,7 +429,7 @@ function deleteMsgTyped(s: HubScreen, rest: string): void {
 }
 
 /** react (/react n emoji), love, thumbsup, unreact [emoji] n: react_typed and the run_command react branch. */
-function reactTyped(s: HubScreen, cmd: string, rest: string): void {
+function reactTyped(s: CommandScreen, cmd: string, rest: string): void {
   const a = firstWord(rest);
   if (cmd === 'react') {
     const l = typedMessage(s, a);
@@ -441,7 +452,7 @@ function reactTyped(s: HubScreen, cmd: string, rest: string): void {
 }
 
 /** reactions_typed: `Reactions on N: [emoji n] ...` or `No reactions on N`. */
-function reactionsTyped(s: HubScreen, rest: string): void {
+function reactionsTyped(s: CommandScreen, rest: string): void {
   const a = firstWord(rest);
   if (a === '') { usage(s, '/reactions <msg-id>'); return; }
   const l = typedMessage(s, a);
@@ -453,7 +464,7 @@ function reactionsTyped(s: HubScreen, rest: string): void {
 }
 
 /** pin_typed: a message number, else the raw id. The store checks the level. */
-function pinTyped(s: HubScreen, on: boolean, rest: string): void {
+function pinTyped(s: CommandScreen, on: boolean, rest: string): void {
   const a = firstWord(rest);
   if (a === '' || afterWord(rest) !== '') { usage(s, on ? '/pin <msg-id>' : '/unpin <msg-id>'); return; }
   if (!s.roomId) { s.systemLine('Join a room first.'); return; }
@@ -462,7 +473,7 @@ function pinTyped(s: HubScreen, on: boolean, rest: string): void {
 }
 
 /** pinned_typed: up to 8 pins, as lines instead of C's view window. */
-function pinnedTyped(s: HubScreen): void {
+function pinnedTyped(s: CommandScreen): void {
   if (!s.roomId) { s.systemLine('Join a room first.'); return; }
   const room = s.roomId;
   const rows = s.tryRun(false, (db, ctx) => listPins(db, ctx, room));
@@ -473,7 +484,7 @@ function pinnedTyped(s: HubScreen): void {
 }
 
 /** livechat.c /search, /find: search_open (the query is typed in the overlay). */
-function searchTyped(s: HubScreen): void { s.searchOpen(); }
+function searchTyped(s: CommandScreen): void { s.searchOpen(); }
 
 const onOff = (v: boolean): string => (v ? 'ON' : 'OFF');
 const EVENT_KEYS: [string, string[], string, string][] = [
@@ -485,7 +496,7 @@ const EVENT_KEYS: [string, string[], string, string][] = [
 ];
 
 /** events_typed: the event toggles; prefs_save keeps them across visits. */
-function eventsTyped(s: HubScreen, rest: string): void {
+function eventsTyped(s: CommandScreen, rest: string): void {
   const sub = firstWord(rest).toLowerCase(), ev = s.prefs.events;
   if (sub === '') {
     s.systemLine('BBS Event Display Settings:');
@@ -508,7 +519,7 @@ function eventsTyped(s: HubScreen, rest: string): void {
 }
 
 /** sounds_typed: /sounds [on|off]; bare toggles, as the View menu's "Toggle sound notifications" row runs it with no argument. */
-function soundsTyped(s: HubScreen, rest: string): void {
+function soundsTyped(s: CommandScreen, rest: string): void {
   const w = firstWord(rest).toLowerCase();
   if (w !== '' && w !== 'on' && w !== 'off') { s.systemLine('Error: Usage: /sounds [on|off]'); return; }
   s.prefs.sounds = w === '' ? !s.prefs.sounds : w === 'on';
@@ -517,10 +528,10 @@ function soundsTyped(s: HubScreen, rest: string): void {
 }
 
 /** livechat.c /settings: settings_open. */
-function settingsTyped(s: HubScreen): void { s.settingsOpen(); }
+function settingsTyped(s: CommandScreen): void { s.settingsOpen(); }
 
 /** The sidebar "Clear History" action, sysop only; the store checks the owner level. */
-function clearRoomTyped(s: HubScreen, rest: string): void {
+function clearRoomTyped(s: CommandScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
   const hit = a === '' ? undefined : s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
   const id = a === '' ? s.roomId : hit?.id;
@@ -529,7 +540,7 @@ function clearRoomTyped(s: HubScreen, rest: string): void {
 }
 
 /** The sidebar "Archive" action (LIVECHAT admin:archive-channel), sysop only; the store checks the owner level. */
-function archiveRoomTyped(s: HubScreen, rest: string): void {
+function archiveRoomTyped(s: CommandScreen, rest: string): void {
   const a = firstWord(rest).replace(/^#/, '');
   const hit = s.tryRun(false, (db, ctx) => findRoom(listRooms(db, ctx), ctx, a));
   if (!hit) { s.systemLine(a === '' ? 'Usage: /archive-room #channel' : `Channel ${a.slice(0, 40)} not found`); return; }
@@ -540,7 +551,7 @@ function archiveRoomTyped(s: HubScreen, rest: string): void {
 }
 
 /** The message menu's Mark Unread (LIVECHAT context-menus.ts): the current room shows at least one unread. */
-function markUnreadTyped(s: HubScreen): void {
+function markUnreadTyped(s: CommandScreen): void {
   const ok = s.roomId !== '' && s.tryRun(true, (db, ctx) => markUnread(db, ctx, s.roomId));
   s.systemLine(ok ? `Marked ${s.model.room.slice(0, 36)} as unread` : 'No channel to mark unread.');
 }
@@ -562,7 +573,7 @@ const EMOJI_META: Record<string, [number, string]> = {
 const EMOJI_CATS: [string, number][] = [['emotions', 0], ['emotion', 0], ['actions', 1], ['action', 1], ['symbols', 2], ['symbol', 2], ['special', 3]];
 const CAT_NAMES = ['Emotions', 'Actions', 'Symbols', 'Special'];
 interface EmojiEntry { code: string; face: string; cat: number; keywords: string }
-export const allEmoji = (s: HubScreen): EmojiEntry[] => [
+export const allEmoji = (s: CommandScreen): EmojiEntry[] => [
   ...EMOJI.map(([code, face]) => ({ code, face, cat: EMOJI_META[code]?.[0] ?? 3, keywords: EMOJI_META[code]?.[1] ?? '' })),
   ...s.model.customEmoji.map((e) => ({ code: `:${e.name}:`, face: e.ascii, cat: 3, keywords: 'custom' })),
   ...s.imageEmoji.map((n) => ({ code: `:${n}:`, face: `:${n}:`, cat: 3, keywords: 'custom' })),
@@ -570,14 +581,14 @@ export const allEmoji = (s: HubScreen): EmojiEntry[] => [
 const emojiLine = (e: EmojiEntry): string => `  ${e.face}  ${e.code} (${e.keywords})`;
 
 /** load_custom_emoji: the hub's custom emoji, so ":name:" in a message shows its ascii face. Best effort. */
-export function loadCustomEmoji(s: HubScreen): void {
+export function loadCustomEmoji(s: CommandScreen): void {
   const rows = s.tryRun(false, (db, ctx) => listEmoji(db, ctx));
   s.imageEmoji = (rows ?? []).filter((r) => r.ascii === '' && r.display !== '').map((r) => r.name);
   s.model.customEmoji = (rows ?? []).filter((r) => r.ascii !== '').map((r) => ({ name: r.name, ascii: r.ascii }));
 }
 
 /** emoji_search_typed: code or any keyword contains the query; first 10. No query opens the picker. */
-function emojiTyped(s: HubScreen, rest: string): void {
+function emojiTyped(s: CommandScreen, rest: string): void {
   const q = rest.trim().toLowerCase();
   if (q === '') { s.openPicker(); return; }
   const hits = allEmoji(s).filter((e) => e.code.includes(q) || e.keywords.split(', ').some((k) => k.includes(q)));
@@ -588,7 +599,7 @@ function emojiTyped(s: HubScreen, rest: string): void {
 }
 
 /** emojis_typed: the category list, or one category's emojis. */
-function emojisTyped(s: HubScreen, rest: string): void {
+function emojisTyped(s: CommandScreen, rest: string): void {
   const w = firstWord(rest).toLowerCase();
   if (w === '') {
     for (const l of ['Emoji Categories:', '  emotions - Smileys and emotions', '  actions - Kaomoji actions', '  symbols - Common symbols', '  special - BBS-themed emojis', '',
@@ -602,7 +613,7 @@ function emojisTyped(s: HubScreen, rest: string): void {
 }
 
 /** customemoji_typed: list | add <name> <display> <ascii> | remove <name>. The store refuses a non-sysop add or remove. */
-function customEmojiTyped(s: HubScreen, rest: string): void {
+function customEmojiTyped(s: CommandScreen, rest: string): void {
   const sub = firstWord(rest).toLowerCase();
   const args = afterWord(rest).split(/ +/).filter((x) => x !== '');
   if (sub === '' || sub === 'list') {
@@ -626,7 +637,7 @@ function customEmojiTyped(s: HubScreen, rest: string): void {
 }
 
 /** run_command: true means quit. */
-export function runCommand(s: HubScreen, line: string): boolean {
+export function runCommand(s: CommandScreen, line: string): boolean {
   const word = firstWord(line.slice(1)).toLowerCase();
   const rest = afterWord(line.slice(1));
   const cmd = canonical(word);
