@@ -254,8 +254,7 @@ function whoisTyped(s: CommandScreen, rest: string): void {
 }
 
 /**
- * LIVECHAT context-menus.ts Add Note: the note goes on the board's user record, so the hub only
- * asks the caller's board (PLP T `note <user>\t<text>`); the relay answers U `note ok|fail <user>`.
+ * LIVECHAT context-menus.ts Add Note: notes live in the hub's own store.
  * A handle with a space is taken whole when it is a listed user (longest match), else the name is the first word.
  */
 function noteTyped(s: CommandScreen, rest: string): void {
