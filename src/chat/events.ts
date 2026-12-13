@@ -70,6 +70,11 @@ export function headSeq(db: Database.Database): number {
  * A relay board (boards.chat_relay) also gets every `dm` that has a participant `x@<its board>` or an account linked on it,
  * because it speaks for those users (`as`) and no session of its own is that participant.
  */
+/** Parity row 29: `col` names a user on `owner`'s ignore list. One condition for the live poll and the room history read. */
+export function ignoredBySql(col: string, owner: string): string {
+  return `lower(${col}) IN (SELECT lower(target) FROM chat_ignores WHERE owner = ${owner})`;
+}
+
 export function fetchVisibleEvents(db: Database.Database, sid: string, user: string, since: number, board: string): EventRec[] {
   return db
     .prepare(
@@ -98,7 +103,7 @@ export function fetchVisibleEvents(db: Database.Database, sid: string, user: str
         -- Parity row 29 (LIVECHAT mute-list hidesRoomMessages): the caller's ignore list hides that user's room lines
         -- from every poll (events.txt and the Partyline screen alike); their DMs still arrive.
         AND NOT (e.type IN ('message','edit','react','unreact','typing')
-                 AND lower(e.user) IN (SELECT lower(target) FROM chat_ignores WHERE owner = @user))
+                 AND ${ignoredBySql('e.user', '@user')})
         ORDER BY e.seq LIMIT @limit`
     )
     .all({ since, sid, user, ...boardUserParams(board), limit: CHAT_LIMITS.eventsPerPoll }) as EventRec[];

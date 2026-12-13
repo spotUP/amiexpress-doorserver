@@ -9,7 +9,7 @@ import type { AchievementsFixture } from './achievements/helpers';
 import { withAchievementsDb } from '../src/achievements/db';
 import { loadChatConfig } from '../src/chat/config';
 import { createSession, resolveSession, _stopChatSweepersForTests } from '../src/chat/sessions';
-import { createRoom, joinRoom, markRead, postMessage, roomHeadSeq } from '../src/chat/store';
+import { addIgnore, createRoom, joinRoom, markRead, postMessage, roomHeadSeq } from '../src/chat/store';
 import { chatScreen } from '../src/partyline/ui/screen';
 import type { HubScreen } from '../src/partyline/ui/screen';
 import type { ScreenInfo } from '../src/partyline/session';
@@ -63,5 +63,14 @@ describe('Partyline room entry shows the history', () => {
     expect(lines).toContain('m10');
     expect(lines).toContain('m159');
     expect(lines).not.toContain('m9');
+  });
+
+  // Local test Run 2 (L3c): the live poll hid an /ignore'd user's lines, but the history on entry still drew them.
+  it('room entry history leaves out the lines of a user the caller ignores', () => {
+    post(3, 0);
+    withAchievementsDb(fx.ach, (db) => addIgnore(db, ctx(bob)(db), { user: ctx(alice)(db).user }));
+    const lines = shown(open());
+    expect(lines).not.toContain('m0');
+    expect(lines).not.toContain('--- 3 earlier messages ---');
   });
 });

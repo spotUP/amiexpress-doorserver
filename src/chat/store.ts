@@ -13,7 +13,7 @@ import type {
 import { SurfaceError } from '../achievements/errors';
 import { charge } from '../achievements/ratelimit';
 import { activeWindowSeconds, nowSec } from './config';
-import { emitEvent, headSeq } from './events';
+import { emitEvent, headSeq, ignoredBySql } from './events';
 import { accountByHandle, isBoardUser } from './accounts';
 import { getRoom, isMember, isOp, isOwnerLevel, isRoomStaff, requireCanvasClear, requireMod, requireOwner, requireSysop } from './permissions';
 import { applyParsed, blankCanvas, CANVAS_ROWS, CanvasGrammarError, encodeRow, parseOps } from './canvas-codec';
@@ -593,13 +593,13 @@ export function roomHistory(db: Database.Database, ctx: ChatCtx, id: string, q: 
     const n = Number(q.limit);
     const lim = Number.isInteger(n) && n >= 1 ? Math.min(n, HISTORY_AFTER_MAX) : CHAT_LIMITS.historyDefault;
     return (db
-      .prepare('SELECT * FROM chat_messages WHERE room_id = ? AND thread_id IS NULL AND deleted_at IS NULL AND seq > ? ORDER BY seq ASC LIMIT ?')
-      .all(id, after, lim) as MsgRow[]).map(toHistory);
+      .prepare(`SELECT * FROM chat_messages WHERE room_id = ? AND thread_id IS NULL AND deleted_at IS NULL AND NOT ${ignoredBySql('user', '?')} AND seq > ? ORDER BY seq ASC LIMIT ?`)
+      .all(id, ctx.user, after, lim) as MsgRow[]).map(toHistory);
   }
   const { before, limit } = pageArgs(q);
   const rows = db
-    .prepare('SELECT * FROM chat_messages WHERE room_id = ? AND thread_id IS NULL AND deleted_at IS NULL AND seq < ? ORDER BY seq DESC LIMIT ?')
-    .all(id, before, limit) as MsgRow[];
+    .prepare(`SELECT * FROM chat_messages WHERE room_id = ? AND thread_id IS NULL AND deleted_at IS NULL AND NOT ${ignoredBySql('user', '?')} AND seq < ? ORDER BY seq DESC LIMIT ?`)
+    .all(id, ctx.user, before, limit) as MsgRow[];
   return rows.reverse().map(toHistory);
 }
 
