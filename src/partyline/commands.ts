@@ -236,7 +236,7 @@ function inviteTyped(s: CommandScreen, add: boolean, rest: string): void {
   const rooms = s.tryRun(false, (db, ctx) => listRooms(db, ctx)) ?? [];
   const room = r !== '' ? rooms.find((x) => x.name === r || x.id === r)?.id ?? s.roomId : s.roomId;
   const { user, shown } = targetOf(s, a);
-  if (s.tryRun(true, (db, ctx) => { invite(db, ctx, room, { user }, add, user); return true; })) s.systemLine(add ? `Invited ${shown.slice(0, 40)} to the room` : `Revoked invite for ${shown.slice(0, 40)}`);
+  if (refusedAs(s, 'Only moderators can invite', (db, ctx) => { invite(db, ctx, room, { user }, add, user); return true; })) s.systemLine(add ? `Invited ${shown.slice(0, 40)} to the room` : `Revoked invite for ${shown.slice(0, 40)}`);
 }
 
 /** whois_typed. */
@@ -484,7 +484,15 @@ function pinnedTyped(s: CommandScreen): void {
 }
 
 /** livechat.c /search, /find: search_open (the query is typed in the overlay). */
-function searchTyped(s: CommandScreen): void { s.searchOpen(); }
+/** LIVECHAT's own refusal line (room-operator-socket-handlers.ts, room-invite.handler.ts), not the generic "Not allowed.". */
+function refusedAs<T>(s: CommandScreen, refusal: string, fn: (...a: Parameters<Parameters<CommandScreen['tryRun']>[1]>) => T): T | undefined {
+  try { return s.run(true, fn); } catch (err) {
+    if (err instanceof SurfaceError && err.code === 'forbidden') { s.systemLine(refusal); return undefined; }
+    return s.tryRun(true, () => { throw err; }) as T | undefined;
+  }
+}
+
+function searchTyped(s: CommandScreen, rest: string): void { s.searchOpen(rest.trim()); } // LIVECHAT: /search <query> runs the query at once
 
 const onOff = (v: boolean): string => (v ? 'ON' : 'OFF');
 const EVENT_KEYS: [string, string[], string, string][] = [
@@ -671,7 +679,7 @@ export function runCommand(s: CommandScreen, line: string): boolean {
     case 'topic': {
       if (rest === '') { usage(s, '/topic <new topic>'); return false; }
       const id = s.roomId;
-      s.tryRun(true, (db, ctx) => setTopic(db, ctx, id, { topic: rest }));
+      refusedAs(s, 'Only a room operator or the sysop can set the topic', (db, ctx) => setTopic(db, ctx, id, { topic: rest }));
       return false;
     }
     case 'me':
@@ -698,7 +706,7 @@ export function runCommand(s: CommandScreen, line: string): boolean {
     case 'pin': pinTyped(s, true, rest); return false;
     case 'unpin': pinTyped(s, false, rest); return false;
     case 'pinned': pinnedTyped(s); return false;
-    case 'search': searchTyped(s); return false;
+    case 'search': searchTyped(s, rest); return false;
     case 'events': eventsTyped(s, rest); return false;
     case 'sounds': soundsTyped(s, rest); return false;
     case 'settings': settingsTyped(s); return false;

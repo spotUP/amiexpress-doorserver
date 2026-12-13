@@ -286,9 +286,10 @@ export class HubScreen implements PartylineScreen {
   }
 
   // ---- livechat.c search overlay (TS overlays/search.ts) ----
-  searchOpen(): void {
+  searchOpen(q = ''): void {
     const o = this.over;
-    o.search = true; o.searchField = 0; o.searchQ = ''; o.searchUser = ''; o.searchRows = []; o.searchSel = 0; o.searchTop = 0; o.searchIds = []; o.searchRan = '';
+    o.search = true; o.searchField = 0; o.searchQ = q; o.searchUser = ''; o.searchRows = []; o.searchSel = 0; o.searchTop = 0; o.searchIds = []; o.searchRan = '';
+    if (q !== '') this.searchRun(); // LIVECHAT: searchInput.setValue(query) then searchMessages
   }
 
   /** search_run: under 2 characters is a system line, else the Results list and "Found N results for ...". */

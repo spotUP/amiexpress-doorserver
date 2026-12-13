@@ -130,6 +130,9 @@ export function menuWidth(items: readonly string[], label: string | null): numbe
   return Math.max(wide + 4, label === null ? 0 : label.trim().length + 6);
 }
 
+/** A control code in a cell reaches the wire raw (an LF in a message breaks the row out of its box): show it as a space. */
+export const textCode = (c: number): number => (c < 0x20 || c === 0x7f ? 0x20 : c);
+
 export class Cells {
   back: Uint32Array;
   front: Uint32Array;
@@ -194,7 +197,7 @@ export class Cells {
     let n = 0;
     for (; n < s.length && n < max; n++) {
       const k = col + n;
-      if (ok && k >= 0 && k < this.cols) this.back[row * this.cols + k] = this.withCode(pen, s.charCodeAt(n));
+      if (ok && k >= 0 && k < this.cols) this.back[row * this.cols + k] = this.withCode(pen, textCode(s.charCodeAt(n)));
     }
     return n;
   }
