@@ -47,6 +47,9 @@ describe('GET emoji?builtin=1', () => {
     expect(rows).toContainEqual({ name: 'tableflip', display: '', ascii: '(>_<)~~ |[__]|', builtin: true });
     const txt = (await get('/emoji.txt?builtin=1')).text;
     expect(txt).toContain('amiga||[A]');
+    // :unflip: keeps its pipes: the ascii column is the tail field, not '!---! (-_-)'.
+    expect(txt).toContain('unflip|||---| (-_-)\r\n');
+    expect(txt).toContain('tableflip||(>_<)~~ |[__]|\r\n');
     expect((await get('/emoji.txt')).text).not.toContain('amiga|');
   });
 });

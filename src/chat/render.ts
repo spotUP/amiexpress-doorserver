@@ -14,9 +14,14 @@ export function f(v: string | number | null | undefined): string {
   return toLatin1Safe(esc(oneLine(foldToLatin1(String(v ?? '')))));
 }
 
-export function renderText(name: string, revision: number | string, rows: (string | number)[][]): Buffer {
+/**
+ * keepTail: the last field keeps a literal '|' (no '!' escape). Only for a reader that splits the
+ * first fields and takes the rest of the line whole (the native client's emoji.txt?builtin=1 table).
+ */
+export function renderText(name: string, revision: number | string, rows: (string | number)[][], keepTail = false): Buffer {
   const lines = [`${name}|${CHAT_TEXT_VERSION}|${revision}|${rows.length}`];
-  for (const r of rows) lines.push(r.map((x) => f(x)).join('|'));
+  const last = (x: string | number): string => toLatin1Safe(oneLine(foldToLatin1(String(x ?? ''))));
+  for (const r of rows) lines.push(r.map((x, i) => (keepTail && i === r.length - 1 ? last(x) : f(x))).join('|'));
   return Buffer.from(lines.map((l) => l + '\r\n').join(''), 'latin1');
 }
 

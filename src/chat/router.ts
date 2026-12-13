@@ -770,8 +770,11 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
   // The 68K door's list: image data URLs do not fit its reply buffer, so the text form carries only the text fields.
   router.get('/emoji.txt', (req: Request, res: Response) => {
     const out = run(req, false, (db, ctx) => ({ rev: headSeq(db), rows: store.listEmoji(db, ctx) }));
-    const rows = req.query.builtin === '1' ? [...out.rows, ...builtinRows()] : out.rows;
-    sendText(res, renderText('EMOJI', out.rev, rows.map((r) => [r.name, r.display, r.ascii])));
+    const builtin = req.query.builtin === '1';
+    const rows = builtin ? [...out.rows, ...builtinRows()] : out.rows;
+    // The builtin table's reader (native client pl_emoji_load) takes the ascii column as the rest of the line,
+    // so faces like |---| (-_-) keep their '|'. The plain list stays fully escaped for ae_chat_next_row readers.
+    sendText(res, renderText('EMOJI', out.rev, rows.map((r) => [r.name, r.display, r.ascii]), builtin));
   });
   // A board relays its own BBS activity; board auth only, no chat session.
   router.post('/bbs-events', (req: Request, res: Response) => {
