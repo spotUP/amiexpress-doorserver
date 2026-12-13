@@ -95,6 +95,10 @@ export function fetchVisibleEvents(db: Database.Database, sid: string, user: str
            OR (e.type = 'room_deleted' AND e.room_id IN (SELECT room_id FROM chat_invites WHERE user = @user
                                                          UNION SELECT id FROM chat_rooms WHERE owner_user = @user))
         )))
+        -- Parity row 29 (LIVECHAT mute-list hidesRoomMessages): the caller's ignore list hides that user's room lines
+        -- from every poll (events.txt and the Partyline screen alike); their DMs still arrive.
+        AND NOT (e.type IN ('message','edit','react','unreact','typing')
+                 AND lower(e.user) IN (SELECT lower(target) FROM chat_ignores WHERE owner = @user))
         ORDER BY e.seq LIMIT @limit`
     )
     .all({ since, sid, user, ...boardUserParams(board), limit: CHAT_LIMITS.eventsPerPoll }) as EventRec[];

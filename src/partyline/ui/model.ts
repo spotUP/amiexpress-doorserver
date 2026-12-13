@@ -532,6 +532,7 @@ export function bareNick(user: string): string { const at = user.indexOf('@'); r
 // shortcut: LIVECHAT reply-quote.ts wraps the quote to two rows; one row cut with ... here, upgrade if the sysop asks.
 const cutQuote = (q: string, w: number): string => (q.length <= w ? q : `${q.slice(0, Math.max(0, w - 3))}...`);
 export const MARKED_CAP = TEXT_MAX * 2 + 96;
+export const ACTION_PREFIX = 'ACTION: ';
 /** lc_line_marked: one log line as a marked string, the C buffer cap applied. */
 export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, cap = MARKED_CAP): string {
   const b = new Sb(cap, m.pal), pal = m.pal;
@@ -540,7 +541,13 @@ export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, ca
   // Compact owns the row count (one row per message), timestamps own the time column: separate prefs.
   if (chat && !m.compact && l.quote !== '') { b.fg(pal.dim); b.run('  > '); b.run(cutQuote(l.quote, width - 4)); b.ch(10); b.ch(M_BASE); }
   const name = l.label !== '' ? l.label : bareNick(l.nick);
-  switch (l.kind) {
+  // LIVECHAT /me sends "ACTION: * nick text" (commands.ts 'me'); formatter.ts draws an action as "* nick text" in accentAlt.
+  const action = chat && l.text.startsWith(ACTION_PREFIX);
+  switch (action ? -1 : l.kind) {
+    case -1:
+      if (stamps) { b.fg(pal.dim); b.run('['); b.run(l.time); b.run('] '); b.ch(M_BASE); }
+      b.fg(pal.activity); b.run(expandEmoji(m, l.text.slice(ACTION_PREFIX.length), TEXT_MAX * 2));
+      break;
     case SYSTEM:
       b.fg(pal.dim); b.run('*** ');
       if (l.tone > 0) b.fg(l.tone);
@@ -572,7 +579,7 @@ export function lineMarked(m: Model, l: Line, stamps: boolean, width: number, ca
   }
   if (chat && l.edited) { b.ch(M_BASE); b.fg(pal.dim); b.run(' (edited)'); }
   if (chat) { // sysop 2026-12-02: compact hides only the reply quote; reactions stay
-    indent += name.length + (l.kind === HISTORY ? 3 : 2);
+    indent += action ? 2 : name.length + (l.kind === HISTORY ? 3 : 2);
     const rows = reactRows(l, indent, width);
     if (rows !== '') { b.ch(M_BASE); b.fg(pal.accent); b.run(rows); }
   }
