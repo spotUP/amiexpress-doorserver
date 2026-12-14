@@ -637,4 +637,12 @@ export const ACHIEVEMENTS_MIGRATIONS: Migration[] = [
           FROM chat_memberships m JOIN chat_rooms r ON r.id = m.room_id WHERE r.owner_board <> 'doorserver'`);
     },
   },
+  {
+    version: 32,
+    name: 'boards.notify_url: where the hub posts offline DM/mention pushes (sysop 2026-12-14: hub callback)',
+    up: (db) => {
+      const cols = db.prepare('PRAGMA table_info(boards)').all() as { name: string }[];
+      if (!cols.some((c) => c.name === 'notify_url')) db.exec('ALTER TABLE boards ADD COLUMN notify_url TEXT');
+    },
+  },
 ];

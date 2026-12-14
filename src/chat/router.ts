@@ -16,6 +16,7 @@ import { openDb } from '../db';
 import { withAchievementsDb } from '../achievements/db';
 import type { AchievementsConfig } from '../achievements/config';
 import { requireBoard } from '../achievements/boards';
+import { setBoardNotifyUrl } from './push-callback';
 import type { BoardRequest } from '../achievements/boards';
 import { SurfaceError } from '../achievements/errors';
 import type Database from 'better-sqlite3';
@@ -784,6 +785,11 @@ export function createChatRouter(cfg: ServerConfig, ach: AchievementsConfig): ex
     const boardId = (req as BoardRequest).board!.id;
     const channel = withAchievementsDb(ach, (db) => setChatChannel(db, boardId, body(req).channel));
     res.json({ channel });
+  });
+  // A board names where the hub posts offline DM/mention pushes (push-callback.ts). null or "" clears it.
+  router.put('/board-notify-url', (req: Request, res: Response) => {
+    const boardId = (req as BoardRequest).board!.id;
+    res.json({ url: withAchievementsDb(ach, (db) => setBoardNotifyUrl(db, boardId, body(req).url)) });
   });
   router.put('/emoji/:name', (req: Request, res: Response) => {
     run(req, true, (db, ctx) => store.putEmoji(db, ctx, p(req, 'name'), body(req), roleBoard(req, ctx)));

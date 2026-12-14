@@ -24,6 +24,7 @@ import { postStatus } from './board-rooms';
 import { boardSysopHandles } from './board-profiles';
 import { newId, splitUser, validHandle } from './sessions';
 import { canSeeBoard, visibleBoards } from './servers';
+import { mentionedMembers, pushToOffline } from './push-callback';
 import { HAS as SEARCH_HAS, parseSearchQuery } from './search-query';
 import type { ChatCtx } from './sessions';
 
@@ -540,6 +541,7 @@ export function postMessage(db: Database.Database, ctx: ChatCtx, roomId: string,
   touchActivity(db, ctx.user);
   const seq = emitEvent(db, { type: 'message', roomId, label: threadId ? `thread:${threadId}` : room.id, user: ctx.user, ref: id, text: content, originBoard: ctx.boardId });
   db.prepare('UPDATE chat_messages SET seq = ? WHERE id = ?').run(seq, id);
+  pushToOffline(db, { kind: 'mention', from: ctx.user, room: room.name, text: content, id }, mentionedMembers(db, roomId, content));
   return { id, seq, at };
 }
 
@@ -739,6 +741,7 @@ export function postDm(db: Database.Database, ctx: ChatCtx, peer: string, b: Bod
   );
   const seq = emitEvent(db, { type: 'dm', label: threadId, user: ctx.user, ref: id, text: content, dmA: a, dmB: c });
   db.prepare('UPDATE chat_dm_messages SET seq = ? WHERE id = ?').run(seq, id);
+  pushToOffline(db, { kind: 'dm', from: ctx.user, room: null, text: content, id }, [peer]);
   return { id, seq, threadId };
 }
 
@@ -775,6 +778,7 @@ export function postDmGroup(db: Database.Database, ctx: ChatCtx, b: Body): DmPos
   const seq = emitEvent(db, { type: 'dm', label: threadId, user: ctx.user, ref: id, text: content });
   db.prepare('UPDATE chat_dm_messages SET seq = ? WHERE id = ?').run(seq, id);
   db.prepare('UPDATE chat_dm_members SET last_read_seq = ? WHERE thread_id = ? AND user = ?').run(seq, threadId, ctx.user);
+  pushToOffline(db, { kind: 'dm', from: ctx.user, room: null, text: content, id }, members);
   return { id, seq, threadId };
 }
 
