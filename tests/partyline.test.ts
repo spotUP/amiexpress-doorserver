@@ -92,6 +92,7 @@ let hub: PartylineServer;
 let port: number;
 let certDir: string;
 let tlsCtx: { cert: Buffer; key: Buffer };
+let logs: string[];
 let screens: ScreenInfo[];
 let renders: string[];
 /** The full flag of each render, in order. */
@@ -132,8 +133,9 @@ beforeEach(async () => {
   state = 'v0';
   parts = null;
   noticed = false;
+  logs = [];
   hub = createPartylineServer({ enabled: true, port: 0, host: '127.0.0.1', tlsCert: null, tlsKey: null }, fx.ach,
-    { screen: testScreen, log: () => undefined, tlsContext: tlsCtx });
+    { screen: testScreen, log: (line) => logs.push(line), tlsContext: tlsCtx });
   port = await hub.listen();
 });
 afterEach(async () => {
@@ -469,5 +471,13 @@ describe('start mode and the held first paint (matrix row 14)', () => {
     expect(text(await c.next('D'))).toBe('v0');
     expect(screens[0].hello).toMatchObject({ cols: 120, rows: 50, wide: true });
     c.sock.destroy();
+  });
+
+  it('logs a failed TLS handshake with the peer address', async () => {
+    const sock = net.connect(port, '127.0.0.1');
+    await new Promise<void>((resolve) => sock.on('connect', () => resolve()));
+    sock.write(Buffer.from([0x16, 0x03, 0x01, 0xff, 0xff, 0x01, 0x02, 0x03]));
+    await new Promise<void>((resolve) => { sock.on('close', () => resolve()); sock.on('error', () => undefined); sock.resume(); });
+    expect(logs.some((l) => /^\[WARN\] partyline TLS handshake from 127\.0\.0\.1 failed: /.test(l))).toBe(true);
   });
 });

@@ -121,7 +121,13 @@ export function createPartylineServer(cfg: PartylineConfig, ach: AchievementsCon
         return;
       }
       const sock = new tls.TLSSocket(raw, { isServer: true, secureContext });
-      sock.on('error', () => sock.destroy());
+      // Logged with the peer so a caller whose AmiSSL or port setting fails here can be told apart from one who never arrives.
+      let secured = false;
+      sock.once('secure', () => { secured = true; });
+      sock.on('error', (err: Error) => {
+        if (!secured) log(`[WARN] partyline TLS handshake from ${raw.remoteAddress ?? '?'} failed: ${err.message.trim()}`);
+        sock.destroy();
+      });
       // No raw.resume(): TLSSocket takes the unshifted bytes and the handle; resuming raw starves it (handshake hangs).
       attach(sock, true);
     });
