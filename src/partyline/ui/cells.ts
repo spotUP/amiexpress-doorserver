@@ -151,10 +151,26 @@ export class Cells {
   private ext: string[] = [];
   private extIds = new Map<number, number>();
 
-  constructor(readonly cols: number, readonly rows: number) {
+  /** sixteen: 256-colour number to one of the sixteen (model.ts ANSI16), for a caller whose terminal has no more. */
+  constructor(readonly cols: number, readonly rows: number, private readonly sixteen: Uint8Array | null = null) {
     const n = cols * rows;
     this.back = new Uint32Array(n).fill(makeCell(0x20, 7, -1, 0));
     this.front = this.back.slice();
+  }
+
+  /**
+   * The cells to send, in the only colours a 16-colour terminal reads: 30-37, bold for the bright half, 40-47.
+   * ZOC in ANSI mode and the Amiga terminals drop 38;5, 90-107 and 49 and keep the previous colour.
+   * Folded in the cells, not in the SGR text, so the diff, the pen and bold stay true. A copy: the back grid keeps the theme's colours.
+   */
+  private folded(): Uint32Array {
+    const to = this.sixteen;
+    if (!to) return this.back;
+    return this.back.map((w) => {
+      const fg = to[cellFg(w)], f = cellFlags(w);
+      const bg = f & BG_DEFAULT ? 0 : to[cellBg(w)] & 7;
+      return ((w & 0xff) | ((fg & 7) << 8) | (bg << 16) | (((f & ~BG_DEFAULT) | (fg > 7 ? BOLD : 0)) << 24)) >>> 0;
+    });
   }
 
   forget(): void { this.tRow = this.tCol = -1; this.tHave = false; this.tShow = -1; }
@@ -329,7 +345,10 @@ export class Cells {
   /** ui_cells_flush: the terminal state is unknown before and after. */
   flush(): string {
     this.forget();
+    const kept = this.back;
+    this.back = this.folded();
     const out = this.flushCells();
+    this.back = kept;
     this.forget();
     return out;
   }
@@ -337,8 +356,11 @@ export class Cells {
   /** ui_cells_present: scroll, cell diff, then the caret. */
   present(caret: boolean, cr: number, cc: number): string {
     const show = caret ? 1 : 0;
+    const kept = this.back;
+    this.back = this.folded();
     let out = this.tryScroll();
     out += this.flushCells();
+    this.back = kept;
     if (this.tShow !== show) { out += caret ? '\x1b[?25h' : '\x1b[?25l'; this.tShow = show; }
     if (caret && (this.tRow !== cr || this.tCol !== cc)) {
       out += `\x1b[${cr + 1};${cc + 1}H`;

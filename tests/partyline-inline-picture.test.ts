@@ -73,8 +73,8 @@ describe('hub screen: inline pictures under the shared-picture announcement', ()
     expect(Buffer.isBuffer(out)).toBe(true);
     const d = (out as Buffer).toString('latin1');
     expect(d).toContain('shared a picture: cat.png');
-    expect(d).toMatch(/\x1b\[(?:91|38;5;196)m::::/); // red row (cube 196 goes out as its ANSI twin 91)
-    expect(d).toMatch(/\x1b\[38;5;21m\.\.\.\./); // blue row
+    expect(d).toMatch(/\x1b\[31m::::/); // red row, in the sixteen colours a latin1 caller gets
+    expect(d).toMatch(/\x1b\[0;40;34m\.\.\.\./); // blue row
   });
 
   // LIVE FAIL row 30: a .txt upload landed on the hub (kind text) but the door painted nothing.

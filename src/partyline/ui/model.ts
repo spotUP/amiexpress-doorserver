@@ -87,6 +87,17 @@ export function rgbCube(rgb: number): number {
   return li;
 }
 
+/** The sixteen as a PC or Amiga ANSI terminal shows them (the board's ANSI_16_RGB, bbs-door-sdk ansi-editor/core/file-ops.ts). */
+const PC16 = [0x000000, 0xaa0000, 0x00aa00, 0xaa5500, 0x0000aa, 0xaa00aa, 0x00aaaa, 0xaaaaaa,
+  0x555555, 0xff5555, 0x55ff55, 0xffff55, 0x5555ff, 0xff55ff, 0x55ffff, 0xffffff];
+/** 256-colour number to the nearest of the sixteen, as the board folds for its own Amiga callers (true-colour-fold.util.ts indexToAnsi16). */
+export const ANSI16: Uint8Array = Uint8Array.from({ length: 256 }, (_, i) => {
+  if (i < 16) return i;
+  const p = palette256(i);
+  const far = PC16.map((q) => [16, 8, 0].reduce((d, s) => d + (((p >> s) & 255) - ((q >> s) & 255)) ** 2, 0));
+  return far.indexOf(Math.min(...far));
+});
+
 // ---- model ----
 export const SYSTEM = 0, ACTIVITY_LINE = 1, HISTORY = 2, LIVE = 3, NOTE = 4, EVENT = 5, PICTURE = 6;
 export const SIDE_HEAD = 0, SIDE_ROOM = 1, SIDE_USER = 2, SIDE_DM = 3, SIDE_BLANK = 4;

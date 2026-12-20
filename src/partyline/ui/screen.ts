@@ -38,7 +38,7 @@ import { bareNick, HOVER_REACTS, PICTURE, rgbCube, roomTag } from './model';
 import { Cells } from './cells';
 import { DrawCanvas } from './canvas';
 import { draw, DrawState, HIT_CHAT, HIT_DROPDOWN, HIT_POPUP, HIT_MENU, HIT_SCROLLBAR, HIT_SIDEBAR, HIT_STATUS, HIT_INPUT, HIT_REACT, HIT_USTRIP, HIT_VOICE, VOICE_PANEL_ROWS, userStripFit, MENU_COL, STRIP_MORE, STRIP_PICK, STRIP_REPLY, CAMERA_ROW, MENU_COMMAND, MENU_LABELS, mastheadFits, menuItems, menuCount } from './draw';
-import { ACTIVITY_LINE, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
+import { ACTIVITY_LINE, ANSI16, EV_GREEN, EV_RED, EV_YELLOW, EVENT, FOCUS_INPUT, FOCUS_MENU, FOCUS_SIDEBAR, FX_ANIMATED, PANE_CHAT, PANE_SIDEBAR, HISTORY, inputSelRange, inputStep, inputVisible, LIVE, mentionsSelf, Model, newLine, newSide, NOTE, SIDE_BLANK, SIDE_DM, SIDE_HEAD, SIDE_ROOM, SIDE_USER, SYSTEM, TEXT_MAX, THEMES, TK_ACCENT_ALT, TK_ALERT, TK_BAR, TK_DIM, TK_OK } from './model';
 import { HIT_FMT, HIT_FMT_CAT, HIT_FMT_CLOSE, HIT_FMT_ITEM, HIT_MODAL, HIT_NO, HIT_OK, HIT_YES, HIT_SEARCH_Q, HIT_SEARCH_ROW, HIT_SEARCH_USER, HIT_SETTINGS_ROW,
   HIT_THEME_ROW, HIT_CREATE_F, HIT_CREATE_KIND, CREATE_KINDS, CF_NAME, CF_TOPIC, CF_KIND, CF_PRIVATE, CF_INVITE, CF_CREATE, CF_CANCEL, CF_COUNT,
   MODAL_MESSAGE, MODAL_NONE, MODAL_PROMPT, MODAL_QUIT, MODAL_RECONNECT, formatItems, OverlayState, pickCats, pickList, pickMove,
@@ -132,7 +132,7 @@ export class HubScreen implements PartylineScreen {
 
   constructor(private readonly ach: AchievementsConfig, private readonly chat: ChatConfig, readonly info: ScreenInfo, readonly filesDir: string | null = null) {
     this.model = new Model(info.hello.cols, info.hello.rows);
-    this.cells = new Cells(info.hello.cols, info.hello.rows);
+    this.cells = this.newCells(info.hello.cols, info.hello.rows);
     this.model.handle = info.user;
     // LIVECHAT core/initialization.ts: nodeId = bbsSession.nodeId || 1; the board sends its node in the hello.
     this.model.node = info.hello.node || 1;
@@ -951,7 +951,11 @@ export class HubScreen implements PartylineScreen {
 
   resize(cols: number, rows: number): void {
     this.model.resize(cols, rows);
-    this.cells = new Cells(cols, rows);
+    this.cells = this.newCells(cols, rows);
+  }
+  /** A latin1 caller gets the sixteen colours: our board folds to them for such a caller anyway, a classic AmiExpress folds nothing. */
+  private newCells(cols: number, rows: number): Cells {
+    return new Cells(cols, rows, this.info.hello.charset === 'utf8' ? null : ANSI16);
   }
 
   private readonly keys = new KeyDecoder({
@@ -2011,7 +2015,9 @@ export class HubScreen implements PartylineScreen {
     const motion = !!this.info.hello.mouse && (this.model.menu >= 0 || this.model.popup !== null || !onCanvas);
     const mode = motion !== this.anyMotion || (full && motion) ? (motion ? '\x1b[?1003h' : '\x1b[?1003l\x1b[?1002h') : '';
     this.anyMotion = motion;
-    const mouseOn = (full && this.info.hello.mouse ? '\x1b[?1000h\x1b[?1006h\x1b[?1002h' : '') + mode + this.osc;
+    // A full frame starts on a clean screen: the terminal can be taller than the rows the board told us, and what the
+    // board left there would stay under the door. Black for a latin1 caller, as its cells are. Not over an open kitty picture, which the clear would delete.
+    const mouseOn = (full && !this.viewKitty ? (this.info.hello.charset === 'utf8' ? '\x1b[0m' : '\x1b[0;40m') + '\x1b[2J\x1b[H' : '') + (full && this.info.hello.mouse ? '\x1b[?1000h\x1b[?1006h\x1b[?1002h' : '') + mode + this.osc;
     this.osc = '';
     // The terminal bytes are in the caller's own charset (hello charset=):
     // UTF-8 for the web and modern doors, latin1 for the Amiga and kin (a code point latin1 lacks is '?', never its low byte).
