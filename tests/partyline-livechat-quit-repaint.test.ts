@@ -15,7 +15,7 @@ jest.setTimeout(30_000);
 test('a repaint after the door destroyed its screen writes nothing', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pl-quit-'));
   fs.mkdirSync(path.join(dir, 'dist/ui'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'dist/ui/screen.js'), 'exports.createScreen = () => ({ destroyed: false, render() { exports.bbs.write("PAINT"); exports.bbs.enableWideMode(); } });');
+  fs.writeFileSync(path.join(dir, 'dist/ui/screen.js'), 'exports.createScreen = () => ({ destroyed: false, forceFullRedraw() {}, render() { exports.bbs.write("PAINT"); exports.bbs.enableWideMode(); } });');
   fs.writeFileSync(path.join(dir, 'dist/server.js'), `
     const scr = require('./ui/screen.js');
     exports.createApp = (ctx) => { scr.bbs = ctx.bbs; const s = scr.createScreen(ctx.bbs);

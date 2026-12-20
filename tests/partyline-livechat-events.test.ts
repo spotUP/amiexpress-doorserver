@@ -16,7 +16,7 @@ import { makeAchievementsFixture } from './achievements/helpers';
 import type Database from 'better-sqlite3';
 
 /** The caller's text (D parts); kitty G parts are not screen text. */
-const screenText = (s: PartylineScreen): string => renderParts(s.render(false)).filter((p) => p.type === 'D').map((p) => p.bytes.toString('latin1')).join('');
+const screenText = (s: PartylineScreen, full = false): string => renderParts(s.render(full)).filter((p) => p.type === 'D').map((p) => p.bytes.toString('latin1')).join('');
 
 jest.setTimeout(180_000);
 
@@ -39,6 +39,19 @@ const peek = <T>(who: string, fn: (db: Database.Database, ctx: ChatCtx) => T): T
 const type = (who: 'bob' | 'alice', line: string): void => { callers[who].input(Buffer.from(`${line}\r`, 'latin1')); };
 const callers = {} as Record<'bob' | 'alice', PartylineScreen>;
 const ctrls: Record<string, string[]> = { bob: [], alice: [] };
+
+/** Wait until the caller's screen shows `want`. The door sends only changed cells, so a new line can arrive in fragments: ask for a full repaint once a second and read that. */
+const sees = async (who: 'bob' | 'alice', want: string): Promise<void> => {
+  const from = text[who].length;
+  const shown = (): string => text[who].slice(from).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+  let next = 0;
+  try {
+    await until(() => {
+      if (Date.now() >= next) { next = Date.now() + 1000; text[who] += screenText(callers[who], true); }
+      return shown().includes(want);
+    }, 10_000);
+  } catch { throw new Error(`${who} never saw '${want}'; last output: ${shown().replace(/ +/g, ' ').slice(-2500)}`); }
+};
 
 beforeAll(async () => {
   for (const handle of ['bob', 'alice']) sids[handle] = withAchievementsDb(fx.ach, (db) => createSession(db, chat, fx.boardId, { handle, sysop: true, client: 'test' }).sid);
@@ -102,14 +115,21 @@ test('Alt+Enter asks the board to switch the terminal size and remember the choi
 test('a DM between two callers is stored and listed', async () => {
   type('alice', '/msg @bob hello bob');
   await until(() => peek('bob', (db, ctx) => dmThreads(db, ctx)).length > 0, 10_000);
-  await until(() => text.bob.includes('hello bob'), 10_000);
   // The thread list is pushed on every DM (LC parity), so the receiver's sidebar gets a DIRECT MESSAGES row to open it.
-  await until(() => text.bob.includes('DIRECT MESSAGES') && text.alice.includes('DIRECT MESSAGES'), 10_000);
+  // The text itself shows only in the open thread: sending opens it for alice, bob has not opened his.
+  await sees('bob', 'DIRECT MESSAGES');
+  await sees('alice', 'DIRECT MESSAGES');
+  await sees('alice', 'hello bob');
+  // An open thread leaves no active room, and the door drops room notices then: go back for the room tests below.
+  type('alice', '/join #general');
 });
 
 test('ignore adds to the hub ignore list', async () => {
   type('alice', '/ignore bob');
   await until(() => peek('alice', (db, ctx) => listIgnores(db, ctx)).some((r) => r.user.startsWith('bob@')), 10_000);
+  // The hub hides an ignored caller's room lines and thread replies, and the tests below need bob's.
+  type('alice', '/unignore bob');
+  await until(() => peek('alice', (db, ctx) => listIgnores(db, ctx)).length === 0, 10_000);
 });
 
 test('/discord answers from the hub store and a sysop can switch the mirror', async () => {
@@ -150,16 +170,16 @@ test('/delete reaches the hub as admin:delete-channel', async () => {
 test('/op reaches the hub and the opped caller is told', async () => {
   type('bob', '/op @alice');
   await until(() => peek('bob', (db) => db.prepare("SELECT 1 FROM chat_room_ops WHERE user LIKE 'alice@%'").get()) !== undefined, 10_000);
-  await until(() => text.alice.includes('room operator'), 10_000);
+  await sees('alice', 'room operator');
 });
 
 test('a pin and a thread reply by another caller reach the door live', async () => {
   const id = generalId();
   const m = peek('bob', (db, ctx) => postMessage(db, ctx, id, { content: 'pin me', clientId: 'pin-me-1' }));
   peek('bob', (db, ctx) => pin(db, ctx, id, { messageId: m.id }, true));
-  await until(() => text.alice.includes('Pinned messages updated'), 10_000);
+  await sees('alice', 'Pinned messages updated');
   peek('bob', (db, ctx) => postThread(db, ctx, m.id, { content: 'a reply', clientId: 'thr-1' }));
-  await until(() => text.alice.includes('New reply in thread'), 10_000);
+  await sees('alice', 'New reply in thread');
 });
 
 test('a timed mute tells the caller how many seconds it lasts', async () => {

@@ -29,6 +29,8 @@ jest.mock('child_process', () => ({
 
 const fx = makeAchievementsFixture();
 const chat = loadChatConfig();
+/** Every board owns these two public rooms (chat/board-rooms.ts), so a caller is always in them. */
+const OWN_ROOMS = [`#${fx.boardId}`, `#${fx.boardId}/status`];
 const peek = <T>(sid: string, fn: (db: Database.Database, ctx: ChatCtx) => T): T =>
   withAchievementsDb(fx.ach, (db) => fn(db, resolveSession(db, chat, sid, fx.boardId)));
 const until = async (ok: () => boolean): Promise<void> => {
@@ -61,15 +63,15 @@ const say = (room: string, text: string): void => {
 
 test('entry joins every public room and room:list carries unreadCount and mention', () => {
   const rooms = (evs('room:list').pop()?.rooms ?? []) as { room_name: string; unreadCount: number; mention: boolean }[];
-  expect(rooms.map((r) => r.room_name).sort()).toEqual(['dev', 'general']);
+  expect(rooms.map((r) => r.room_name).sort()).toEqual([...OWN_ROOMS, 'dev', 'general']);
   expect(rooms.every((r) => r.unreadCount === 0 && r.mention === false)).toBe(true);
-  expect(peek(aliceSid, (db, ctx) => listMemberships(db, ctx)).map((m) => m.name).sort()).toEqual(['dev', 'general']);
+  expect(peek(aliceSid, (db, ctx) => listMemberships(db, ctx)).map((m) => m.name).sort()).toEqual([...OWN_ROOMS, 'dev', 'general']);
 });
 
 test('switching rooms keeps membership; a background message is relayed with channel; unread clears on switching back', async () => {
   door('room:join', { roomName: 'general' });
   door('room:join', { roomName: 'dev' }); // switch: no room:leave
-  expect(peek(aliceSid, (db, ctx) => listMemberships(db, ctx)).map((m) => m.name).sort()).toEqual(['dev', 'general']);
+  expect(peek(aliceSid, (db, ctx) => listMemberships(db, ctx)).map((m) => m.name).sort()).toEqual([...OWN_ROOMS, 'dev', 'general']);
   say('general', 'hello background');
   await until(() => evs('chat:message').some((d) => d.content === 'hello background'));
   expect(evs('chat:message').find((d) => d.content === 'hello background')?.channel).toBe('general');
@@ -87,7 +89,7 @@ test('switching rooms keeps membership; a background message is relayed with cha
 
 test('room:leave is explicit and ends only that membership', () => {
   door('room:leave', { roomName: 'dev' });
-  expect(peek(aliceSid, (db, ctx) => listMemberships(db, ctx)).map((m) => m.name)).toEqual(['general']);
+  expect(peek(aliceSid, (db, ctx) => listMemberships(db, ctx)).map((m) => m.name).sort()).toEqual([...OWN_ROOMS, 'general']);
 });
 
 test('a public room created after entry is joined automatically, active room unchanged', async () => {
