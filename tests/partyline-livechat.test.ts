@@ -48,8 +48,8 @@ test('two LIVECHAT callers run side by side, talk, and one leaving keeps the oth
     const bob = start('bob', bobSid);
     const alice = start('alice', aliceSid);
     await until(() => bob.screen().includes('Auto-joining #general') && alice.screen().includes('Auto-joining #general'), 110_000);
-    expect(bob.screen()).toContain('Welcome to LiveChat v4.0!');
-    expect(alice.screen()).toContain('Welcome to LiveChat v4.0!');
+    expect(bob.screen()).toContain('Welcome to Partyline!');
+    expect(alice.screen()).toContain('Welcome to Partyline!');
     await new Promise((r) => setTimeout(r, 1000));
 
     const texts = (): string[] => withAchievementsDb(fx.ach, (db) => {

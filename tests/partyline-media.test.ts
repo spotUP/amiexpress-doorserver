@@ -86,7 +86,7 @@ describe('Partyline media commands', () => {
     bob.run(true, (db, ctx) => createRoom(db, ctx, { name: 'text' }));
     type(bob, '/join #text');
     type(bob, '/voice join'); expect(last(bob)).toBe('only a voice room has a call');
-    type(bob, '/voice join #talk'); expect(last(bob)).toBe('Join the room first.'); // livechat.c show_error not_member
+    type(bob, '/voice join #talk'); expect(last(bob)).toBe('Joined the call (1 in call)'); // sysop 2026-12-02: picking a voice channel joins the room too
     type(bob, '/join #talk'); type(bob, '/voice join #talk');
     expect(last(bob)).toBe('Joined the call (1 in call)');
     const talk = bob.av.call;

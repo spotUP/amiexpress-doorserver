@@ -36,9 +36,13 @@ describe('PL sidebar for a telnet caller (no media)', () => {
     expect(side.some((s) => s.voice && s.label === 'Voice')).toBe(true);
   });
 
-  it('creating "voice" names the existing Voice room', () => {
-    screen.input(Buffer.from('/create #voice --type voice\r', 'latin1'));
-    screen.render(true);
-    expect(screen.model.lines[screen.model.lines.length - 1].text).toBe('a room named "Voice" exists');
+  it('a name taken on the own board names the existing room; the Hub\'s Voice does not block it', () => {
+    const create = (name: string): string => {
+      screen.input(Buffer.from(`/create #${name} --type voice\r`, 'latin1'));
+      screen.render(true);
+      return screen.model.lines[screen.model.lines.length - 1].text;
+    };
+    expect(create('voice')).not.toContain('exists'); // room names are unique per owner board (sysop 2026-12-01)
+    expect(create('VOICE')).toBe('a room named "voice" exists');
   });
 });

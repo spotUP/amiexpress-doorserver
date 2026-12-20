@@ -204,9 +204,7 @@ describe('hub screen lane 1b: LIVECHAT live events, presence and channel menu', 
   it('a line recalled from history and sent again edits the original message, keeping its id', () => {
     say('frist');
     const before = screen.model.lines.filter((l) => l.id !== '').length;
-    screen.input(Buffer.from('\x1b[A', 'latin1')); // empty input + Up starts the message pick; Esc leaves it
-    screen.input(Buffer.from('\x1b', 'latin1'));
-    screen.model.input = 'x';
+    screen.model.input = 'x'; // a non-empty line: Up steps the history (on an empty line Up edits my last post)
     screen.input(Buffer.from('\x1b[A', 'latin1'));
     expect(screen.model.input).toBe('frist');
     screen.model.input = 'first'; screen.model.inputCur = 5;
