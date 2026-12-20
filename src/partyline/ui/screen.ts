@@ -138,6 +138,8 @@ export class HubScreen implements PartylineScreen {
     this.model.node = info.hello.node || 1;
     this.model.setSelf(info.user);
     this.utf8 = info.hello.charset === 'utf8';
+    // The C door says upload=none only when its board answered no CONN?, which is a classic AmiExpress.
+    this.model.noFunctionKeys = info.hello.client?.startsWith('Partyline/') === true && info.hello.upload === 'none';
     this.wide = info.hello.wide === true;
     this.model.chatView = info.hello.chatOnly === true && info.hello.conn === 'web';
     this.cursor = withAchievementsDb(ach, (db) => headSeq(db));
@@ -308,7 +310,7 @@ export class HubScreen implements PartylineScreen {
   private searchKey(k: number, ch = String.fromCharCode(k)): void {
     const o = this.over, n = o.searchRows.length, field = o.searchField === 0 ? o.searchQ : o.searchUser;
     const put = (t: string): void => { if (o.searchField === 0) o.searchQ = t; else o.searchUser = t; };
-    if (k === K_ESC) o.search = false;
+    if (k === K_ESC || (k === K_ENTER && this.model.noFunctionKeys && o.searchField === 0 && o.searchQ === '')) o.search = false;
     else if (k === 9 || k === K_BACKTAB) o.searchField = o.searchField === 0 ? 1 : 0;
     else if (k === K_ENTER) { if (n > 0 && o.searchRan === `${o.searchQ}\n${o.searchUser}`) this.searchJump(); else if (o.searchField === 0) this.searchRun(); }
     else if (k === K_DOWN && o.searchSel < n - 1) o.searchSel++;
@@ -1183,7 +1185,7 @@ export class HubScreen implements PartylineScreen {
     if (k === K_UP || k === 0x6b) pickMove(o, -1);
     else if (k === K_DOWN || k === 0x6a) pickMove(o, 1);
     else if (k === 9 || k === K_BACKTAB) o.pickPane ^= 1;
-    else if (k === K_ESC) o.fmt = false;
+    else if (k === K_ESC || k === 0x71) o.fmt = false; // q: classic AmiExpress keeps Esc from doors
     else if (k === K_ENTER) {
       if (o.pickPane === 0) { o.pickPane = 1; return; }
       this.pickApply();
@@ -1704,7 +1706,7 @@ export class HubScreen implements PartylineScreen {
   }
   private promptKey(k: number, ch = String.fromCharCode(k)): void {
     const o = this.over;
-    if (k === K_ESC) o.modal = MODAL_NONE;
+    if (k === K_ESC || (k === K_ENTER && this.model.noFunctionKeys && o.prompt.trim() === '')) o.modal = MODAL_NONE;
     else if (k === K_ENTER) { if (o.prompt.trim() !== '') { o.modal = MODAL_NONE; this.runLine(o.promptCmd + o.prompt.trim()); } }
     else if (k === 8 || k === 127) o.prompt = o.prompt.slice(0, -1);
     else if (k >= 0x20 && k < K_UP && o.prompt.length < 200) o.prompt += ch;

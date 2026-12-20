@@ -90,9 +90,11 @@ export function rgbCube(rgb: number): number {
 /** The sixteen as a PC or Amiga ANSI terminal shows them (the board's ANSI_16_RGB, bbs-door-sdk ansi-editor/core/file-ops.ts). */
 const PC16 = [0x000000, 0xaa0000, 0x00aa00, 0xaa5500, 0x0000aa, 0xaa00aa, 0x00aaaa, 0xaaaaaa,
   0x555555, 0xff5555, 0x55ff55, 0xffff55, 0x5555ff, 0xff55ff, 0x55ffff, 0xffffff];
+const NEON_PINK = rgbCube(0xff3d9a);
 /** 256-colour number to the nearest of the sixteen, as the board folds for its own Amiga callers (true-colour-fold.util.ts indexToAnsi16). */
 export const ANSI16: Uint8Array = Uint8Array.from({ length: 256 }, (_, i) => {
   if (i < 16) return i;
+  if (i === NEON_PINK) return 13; // the themes call it magenta; the nearest of the sixteen is bright red (classic AmiExpress sysop, 2026-12-20)
   const p = palette256(i);
   const far = PC16.map((q) => [16, 8, 0].reduce((d, s) => d + (((p >> s) & 255) - ((q >> s) & 255)) ** 2, 0));
   return far.indexOf(Math.min(...far));
@@ -140,6 +142,8 @@ export class Model {
   focus = FOCUS_INPUT; menu = -1; menuSel = 0;
   /** The View menu offers Modern / Retro Chat View (draw.ts menuItems): the board's web /chat page only. */
   chatView = false;
+  /** A classic AmiExpress drops ESC from the caller's keys, so no function key reaches the door: name the commands instead. */
+  noFunctionKeys = false;
   /** The caller is in a voice/video call (the screen copies it each frame): the menu bar shows the Voice menu only then. */
   inCall = false;
   /** Sysop 2026-12-02 ("not in the left sidebar like discord?"): the call's panel under the channels; null when not in a call. */

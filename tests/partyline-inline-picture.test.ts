@@ -73,7 +73,7 @@ describe('hub screen: inline pictures under the shared-picture announcement', ()
     expect(Buffer.isBuffer(out)).toBe(true);
     const d = (out as Buffer).toString('latin1');
     expect(d).toContain('shared a picture: cat.png');
-    expect(d).toMatch(/\x1b\[31m::::/); // red row, in the sixteen colours a latin1 caller gets
+    expect(d).toMatch(/\x1b\[1;31m::::/); // red row, in the sixteen colours a latin1 caller gets
     expect(d).toMatch(/\x1b\[0;40;34m\.\.\.\./); // blue row
   });
 

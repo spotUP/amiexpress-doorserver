@@ -372,7 +372,7 @@ export function draw(c: Cells, m: Model, d: DrawState, o?: OverlayState, check?:
   if (chat) drawChat(c, m, d, chat.top, chat.h, chat.left, chat.w);
   else d.chatRows = 0;
   const caret = drawInput(c, m, d);
-  c.bar(H - 1, 0, W, `@${m.handle.slice(0, 30)} | Node ${m.node} | ${roomTag(m.room, 40)} | [L] [*] | F1:Help F4:Emoji`, p.ink, DEFAULT, 0);
+  c.bar(H - 1, 0, W, `@${m.handle.slice(0, 30)} | Node ${m.node} | ${roomTag(m.room, 40)} | [L] [*] | ${m.noFunctionKeys ? '/help /emoji' : 'F1:Help F4:Emoji'}`, p.ink, DEFAULT, 0);
   if (m.menu >= 0) {
     c.pen(p.ink, DEFAULT, 0);
     const items = menuItems(m.menu, m.chatView);

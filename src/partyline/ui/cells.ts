@@ -167,8 +167,9 @@ export class Cells {
     const to = this.sixteen;
     if (!to) return this.back;
     return this.back.map((w) => {
-      const fg = to[cellFg(w)], f = cellFlags(w);
-      const bg = f & BG_DEFAULT ? 0 : to[cellBg(w)] & 7;
+      const f = cellFlags(w), bg = f & BG_DEFAULT ? 0 : to[cellBg(w)] & 7;
+      let fg = to[cellFg(w)];
+      if (fg === 8 && bg === 0) fg = 7; // an 8-colour Amiga screen shows bold black as black: dark grey text on black would vanish
       return ((w & 0xff) | ((fg & 7) << 8) | (bg << 16) | (((f & ~BG_DEFAULT) | (fg > 7 ? BOLD : 0)) << 24)) >>> 0;
     });
   }

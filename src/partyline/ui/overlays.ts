@@ -160,7 +160,7 @@ function drawModal(c: Cells, m: Model, d: DrawState, o: OverlayState, caret: { c
     centre(c, top + 4, left + 1, w - 2, progressBar(o.upReceived, o.upTotal, 32));
     centre(c, top + 5, left + 1, w - 2, progressBytes(o.upReceived, o.upTotal));
     c.pen(p.dim, DEFAULT, 0);
-    centre(c, top + 7, left + 1, w - 2, 'Esc cancels');
+    centre(c, top + 7, left + 1, w - 2, m.noFunctionKeys ? 'Enter on an empty line cancels' : 'Esc cancels');
     c.pen(p.ink, DEFAULT, 0);
     d.hits.add(HIT_MODAL, top, left, 9, w);
     return;
@@ -230,7 +230,7 @@ function drawSearch(c: Cells, m: Model, d: DrawState, o: OverlayState, caret: { 
   }
   d.hits.add(HIT_SEARCH_ROW, rt + 1, left + 3, rh - 2, rw - 2);
   c.pen(p.accent, DEFAULT, 0);
-  c.text(top + h - 2, left + 2, 'Enter: Search | Tab: Next field | Esc: Close', w - 4);
+  c.text(top + h - 2, left + 2, m.noFunctionKeys ? 'Enter: Search, or close when empty | Tab: Next' : 'Enter: Search | Tab: Next field | Esc: Close', w - 4);
   c.pen(p.ink, DEFAULT, 0);
 }
 
