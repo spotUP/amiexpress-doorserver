@@ -396,6 +396,9 @@ export class PartylineSession {
   }
 
   markDirty(full = false): void {
+    // Quitting: the screen marked its last frame (the clear) before quit; a later tick or chat event re-dirtying it
+    // after each render kept the quit from ever settling on a link slower than one tick (Strawa, 2026-12-20).
+    if (this.quitting) return;
     this.dirty = true;
     this.full = this.full || full;
     this.schedule();

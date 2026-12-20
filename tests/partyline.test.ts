@@ -264,6 +264,24 @@ describe('live loop', () => {
     await c.untilClosed();
   });
 
+  it('a quit still ends when the screen keeps marking dirty while its last D waits for C (slow classic board)', async () => {
+    // The 50 ms masthead tick re-dirtied every frame; a C slower than a tick never let the quit settle (Strawa, 2026-12-20).
+    const c = await dial(false);
+    await login(c);
+    const first = await c.next('D');
+    state = 'cleared'; screens[0].markDirty();
+    screens[0].quit!();
+    c.send('C', seqPayload(first.payload.readUInt32BE(0), Buffer.alloc(0)));
+    const last = await c.next('D');
+    expect(text(last)).toBe('cleared');
+    screens[0].markDirty(); // a tick lands before the slow door acknowledges
+    await new Promise((r) => setTimeout(r, 100));
+    c.send('C', seqPayload(last.payload.readUInt32BE(0), Buffer.alloc(0)));
+    expect((await c.next('X')).payload.toString()).toBe('quit');
+    expect(c.frames.filter((f) => f.type === 'D')).toHaveLength(0);
+    await c.untilClosed();
+  });
+
   it('hands the screen the caller kitty flag and connection type, telnet when unknown', async () => {
     const a = await dial(false);
     await login(a, { extra: { kitty: 1, conn: 'web', wide: 0 } });
