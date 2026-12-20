@@ -27,7 +27,8 @@ export const CHAT_TEXT_FORMATS = {
   MEMBERS: ['user', 'sysop', 'op', 'roleColor', 'roleName', 'status', 'statusText', 'label', 'active', 'lastActive', 'rolePosition', 'online'],
   /** `edited` (appended): epoch second of the last edit, 0 = never; DM rows 0. Readers go by position, so older clients ignore it. */
   HISTORY: ['seq', 'id', 'user', 'at', 'replyTo', 'threadId', 'roleColor', 'text', 'label', 'edited', 'reactions'],
-  EVENTS: ['seq', 'type', 'room', 'user', 'ref', 'at', 'roleColor', 'text', 'replyTo', 'label', 'board'],
+  /** `sentence` (appended): the hub's own wording of the event (src/chat/event-text.ts), empty when the event has no line of its own. */
+  EVENTS: ['seq', 'type', 'room', 'user', 'ref', 'at', 'roleColor', 'text', 'replyTo', 'label', 'board', 'sentence'],
   REACTIONS: ['emoji', 'count', 'mine'],
   WHO: ['user', 'room', 'sysop', 'roleColor', 'idleSeconds', 'status', 'statusText', 'label'],
   /** The boards whose callers the Discord bridge may copy (discord_mirror on), upper-cased. */
@@ -143,6 +144,7 @@ export const CHAT_ERROR_CODES = [
   'handle_taken',
   /** Global accounts: the email is held by another account (409). */
   'email_taken',
+  /** Global accounts: the email has an account with no password yet, so the hub mailed it a code (409). Register again with `code`. */
   'claim_code_sent',
   /** Global accounts: the password-reset code is wrong, spent or expired (400). */
   'bad_code',
@@ -597,6 +599,7 @@ export const CHAT_ENDPOINTS = [
   'POST /accounts/me/password',
   'POST /accounts/register-via-board',
   'POST /accounts/link-via-board',
+  'POST /accounts/board-link',
   'DELETE /sessions/current',
   'GET /rooms.txt',
   'GET /rooms',

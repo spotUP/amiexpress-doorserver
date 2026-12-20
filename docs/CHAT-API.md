@@ -39,7 +39,7 @@ its own sysops). A handle is 1 to 32 characters with no whitespace, `|` or `@`.
 | GET | `/health` | no key; counts only |
 | POST | `/sessions` | board key: body `{bbs_user, prefill?, sysop?, client?}`; a `bbs_user` with no account link gets 200 `{needs_account: true, prefill, handle_free}` and no session. `Authorization: Account <token>`: empty body. Reply `{sid, user, expiresIn, activeWindow}` (`activeWindow`: seconds a member stays active, the hub admin's Chat integrations setting, else `CHAT_ACTIVE_WINDOW`) |
 | DELETE | `/sessions/current` | 204 |
-| POST | `/accounts/register` | no key; body `{handle, password, email?, realname?, location?}`; reply `{account, token}`; 409 `handle_taken` / `email_taken` |
+| POST | `/accounts/register` | no key; body `{handle, password, email?, realname?, location?, code?}`; reply `{account, token}`; 409 `handle_taken` / `email_taken`; 409 `claim_code_sent` when the email has an account with no password yet: the hub mails it a code, and the same request with `code` sets the password on that account (400 `bad_code`) |
 | POST | `/accounts/login` | no key; body `{handle, password}`; reply `{account, token}`; 401 on a wrong handle or password |
 | POST | `/accounts/password-reset/request` | no key; body `{email}`; always 204; mails a 6-character code |
 | POST | `/accounts/password-reset/confirm` | no key; body `{email, code, password}`; 204; 400 `bad_code` |
@@ -209,10 +209,12 @@ Formats and their fields, in order:
   message's last edit, 0 = never edited; DM rows are always 0. Appended column: a client that reads by
   position and ignores extra fields is unaffected. `reactions` is `emoji:count:mine` items joined by `,`,
   `mine` 1 when the caller reacted, else 0; empty when none; DM rows are always empty)
-- EVENTS: `seq|type|room|user|ref|at|roleColor|text|replyTo|label|board` (`replyTo` is the
+- EVENTS: `seq|type|room|user|ref|at|roleColor|text|replyTo|label|board|sentence` (`replyTo` is the
   message id a `message` event answers, empty otherwise; `board` is the board a
   `message` or `file_shared` came from, upper-cased, empty otherwise: a linked
-  account's bare `user` has no `@BOARD`)
+  account's bare `user` has no `@BOARD`. Appended column: `sentence` is the hub's own wording of the
+  event, for example `bob joined the room`, so every client prints the same line; empty when the event
+  has no line of its own, such as `message`)
 - REACTIONS: `emoji|count|mine`
 - EMOJI: `name|display|ascii`
 - NOTES: `id|target|author|at|text`
@@ -300,8 +302,8 @@ HISTORY|1|410|2
 
 ```text example EVENTS
 EVENTS|1|413|2
-412|message|a1b2c3d4e5f6|zed@FRIEND|m6e5d4c3b2a1|1762500005||Hi spot!|m1a2b3c4d5e6|zed|FRIEND
-413|react|a1b2c3d4e5f6|spot@UPROUGH|m6e5d4c3b2a1|1762500007|11|thumbsup!1||spot|
+412|message|a1b2c3d4e5f6|zed@FRIEND|m6e5d4c3b2a1|1762500005||Hi spot!|m1a2b3c4d5e6|zed|FRIEND|
+413|react|a1b2c3d4e5f6|spot@UPROUGH|m6e5d4c3b2a1|1762500007|11|thumbsup!1||spot||
 ```
 
 ```text example REACTIONS
@@ -413,13 +415,15 @@ itself hold `!`-escaped sub-fields):
 | `emoji` | empty | the sysop who changed it | the emoji name | empty; the board's custom emoji set changed (put or delete), every session sees it |
 | `presence` | room id of each room the user is in (empty when in none) | the user | empty | `status!statusText` |
 | `board_joined` | empty | empty | empty | the display name of the board that just opened its first chat session ever |
+| `board_profile` | empty | who changed it | the board id | empty; the board's chat profile (name, description, icon, banner) or join policy changed, every session sees it |
+| `server_membership` | empty | the caller who joined or left | the board id | `joined` or `left`; only that user's sessions see it |
 | `discord_mirror` | empty | the sysop who switched it | the board id, upper-cased | `1` mirror on, `0` off |
 | `discord_link` | empty | the sysop who requested it (empty on admin delete) | the link id | `linked`, `failed` or `removed` |
 | `bbs` | the node id | the BBS user | the BBS event type (`user_login`, `user_logout`, `upload`, `download`, `door_activity`, `custom_door_event`, `command`, `system_notice`) | the whitelisted `data` keys, urlencoded (`location`, `duration`, `fileName`, `fileSize`, `conferenceName`, `action`, `doorName`, `eventType`, `message`, `isPersonalBest`) |
 
 A session sees: events in rooms it has joined, direct messages to or from its
 user, events about its user, `room_created`, `room_deleted`, `room_renamed` and `topic` of
-public rooms, `motd`, `board_joined` and `discord_mirror`, and `bbs` events of its own board only (another board never sees them). `board_joined` is an event only (no room message is stored), is emitted once per board, never on admin mint or reconnect, and is not emitted for boards that had chatted before it was introduced. The pipe inside the `react`, `banned`, `muted` and
+public rooms, `motd`, `board_joined`, `board_profile` and `discord_mirror`, and `bbs` events of its own board only (another board never sees them). `board_joined` is an event only (no room message is stored), is emitted once per board, never on admin mint or reconnect, and is not emitted for boards that had chatted before it was introduced. The pipe inside the `react`, `banned`, `muted` and
 `role` text is shown as `!` because `|` is escaped on the wire.
 
 ### Canvas wire encoding
@@ -466,7 +470,7 @@ recolour live.
 Errors are JSON `{"error": "<code>", "detail": "<text>", "retryAfter"?: n}`.
 Codes: `bad_request`, `unauthorized`, `session_expired`, `forbidden`,
 `banned`, `muted`, `not_member`, `invite_required`, `not_found`, `too_long`,
-`conflict`, `rate_limited`, `moderated` (a +m room; the caller has no voice or op), `not_relay` (the request carried `as` but the board is not a relay board), `too_large` (413; a file or chunk over its limit), `quota` (429 daily upload quota, 507 hub store full), `file_gone` (404; the file was deleted or expired), `files_disabled` (503; the hub has no `CHAT_FILES_DIR`), `not_image` (415; a preview was asked for a file that is not a decodable picture), `handle_taken` (409; another account holds the handle), `email_taken` (409), `bad_code` (400; a password-reset code is wrong, spent or expired). A 429 also carries a `Retry-After` header.
+`conflict`, `rate_limited`, `moderated` (a +m room; the caller has no voice or op), `not_relay` (the request carried `as` but the board is not a relay board), `too_large` (413; a file or chunk over its limit), `quota` (429 daily upload quota, 507 hub store full), `file_gone` (404; the file was deleted or expired), `files_disabled` (503; the hub has no `CHAT_FILES_DIR`), `not_image` (415; a preview was asked for a file that is not a decodable picture), `handle_taken` (409; another account holds the handle), `email_taken` (409), `claim_code_sent` (409; the email has an account with no password yet and the hub mailed it a code: register again with `code`), `bad_code` (400; a password-reset code is wrong, spent or expired). A 429 also carries a `Retry-After` header.
 
 Limits (fixed windows in process): 20 messages per session per 10 seconds,
 300 messages per board per minute, 30 live sessions per board, 6 room
