@@ -6,9 +6,11 @@
  * the admin DELETE unlinks.
  */
 import request from 'supertest';
+import Database from 'better-sqlite3';
 import { makeAchievementsFixture } from './achievements/helpers';
 import type { AchievementsFixture } from './achievements/helpers';
 import { _stopChatSweepersForTests } from '../src/chat/sessions';
+import { ensureDefaultRoom } from '../src/chat/store';
 
 jest.setTimeout(30000);
 let fx: AchievementsFixture;
@@ -19,7 +21,7 @@ beforeEach(async () => {
   const made = await request(fx.app).post('/achievements/v1/admin/boards').set('Authorization', `Bearer ${token}`).send({ id: 'discord', name: 'Discord' });
   expect(made.status).toBe(200);
   discordAuth = `Board ${made.body.key as string}`;
-  await makeLobby();
+  makeLobby();
 });
 afterEach(() => { _stopChatSweepersForTests(); fx.cleanup(); });
 
@@ -32,10 +34,10 @@ async function login(auth: string, handle: string, sysop = false): Promise<S> {
 const call = (s: S, method: 'get' | 'post' | 'put', path: string) =>
   request(fx.app)[method](`/chat/v1${path}`).set('Authorization', s.auth).set('X-Chat-Session', s.sid);
 const CH = '123456789012345678';
-/** The shared room is the one named lobby (CHAT_DEFAULT_ROOM_KEY); the hub operator creates it. */
-async function makeLobby(): Promise<void> {
-  const owner = await login(fx.auth, 'owner', true);
-  expect((await call(owner, 'post', '/rooms').send({ name: 'lobby' })).status).toBe(201);
+/** The shared room is the hub's own lobby, which a seeded hub always has; a board's lobby is another room. */
+function makeLobby(): void {
+  const db = new Database(fx.achievementsDbPath);
+  try { ensureDefaultRoom(db); } finally { db.close(); }
 }
 
 describe('discord join', () => {

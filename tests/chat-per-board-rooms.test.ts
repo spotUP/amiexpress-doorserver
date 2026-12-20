@@ -34,6 +34,9 @@ describe('per-board room names', () => {
     expect((await api('post', '/rooms', a, fx.auth).send({ name: 'Games' })).status).toBe(409);
     expect((await api('post', '/rooms/games/join', a, fx.auth)).body.id).toBe(ra.body.id);
     expect((await api('post', '/rooms/games/join', b, other)).body.id).toBe(rb.body.id);
+    // A board's rooms are closed to outsiders until they join that board.
+    expect((await api('post', `/rooms/${rb.body.id}/join`, a, fx.auth)).body.error).toBe('not_member');
+    expect((await api('post', '/servers/other/join', a, fx.auth)).status).toBe(200);
     expect((await api('post', `/rooms/${encodeURIComponent('other/games')}/join`, a, fx.auth)).body.id).toBe(rb.body.id);
   });
 

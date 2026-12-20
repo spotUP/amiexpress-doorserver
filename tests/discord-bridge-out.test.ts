@@ -124,6 +124,7 @@ describe('hub -> Discord through the bridge', () => {
     const alice = await login(fx.auth, 'alice', true); // UPROUGH sysop
     const bob = await login(`Board ${otherKey}`, 'bob', true); // OTHER sysop: mirror turned off below
     const room = (await call(alice, 'post', '/rooms').send({ name: 'bridge' })).body.id as string;
+    expect((await call(bob, 'post', '/servers/uprough/join')).status).toBe(200);
     for (const s of [alice, bob]) expect((await call(s, 'post', `/rooms/${room}/join`)).status).toBe(200);
     expect((await call(alice, 'put', '/discord').send({ on: true })).status).toBe(200);
     expect((await call(bob, 'put', '/discord').send({ on: false })).status).toBe(200); // new boards start mirrored

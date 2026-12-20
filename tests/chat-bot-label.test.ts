@@ -8,6 +8,7 @@ import { makeAchievementsFixture } from './achievements/helpers';
 import type { AchievementsFixture } from './achievements/helpers';
 import { _stopChatSweepersForTests } from '../src/chat/sessions';
 import { displayLabels } from '../src/chat/render';
+import { CHAT_TEXT_FORMATS } from '../contract/chat-types';
 
 let fx: AchievementsFixture;
 beforeEach(() => { fx = makeAchievementsFixture(); });
@@ -34,7 +35,7 @@ describe('board bot label', () => {
     const who = rowsOf((await api('get', '/who.txt', alice)).text).find((r) => r[0] === 'Uptown')!;
     expect(who[who.length - 1]).toBe('[BOT] Uptown');
     const hist = rowsOf((await api('get', `/rooms/${id}/history.txt`, alice)).text).find((r) => r[2] === 'Uptown')!;
-    expect(hist[hist.length - 1]).toBe('[BOT] Uptown');
+    expect(hist[CHAT_TEXT_FORMATS.HISTORY.indexOf('label')]).toBe('[BOT] Uptown');
     const ev = rowsOf((await api('get', '/events.txt?since=0&wait=0', alice)).text)
       .find((r) => r[1] === 'message' && r[3] === 'Uptown')!;
     expect(ev[9]).toBe('[BOT] Uptown');

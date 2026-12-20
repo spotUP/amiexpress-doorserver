@@ -50,13 +50,17 @@ describe('chat roles', () => {
     const carol = await login('carol', false);
     const alice = (await request(fx.app).post('/chat/v1/sessions').set('Authorization', otherAuth).send({ handle: 'alice' })).body.sid as string;
     for (const sid of [bob, carol]) expect((await call('post', `/rooms/${room.body.id}/join`, sid)).status).toBe(200);
+    expect((await request(fx.app).post('/chat/v1/servers/uprough/join').set('Authorization', otherAuth).set('X-Chat-Session', alice)).status).toBe(200);
     expect((await request(fx.app).post(`/chat/v1/rooms/${room.body.id}/join`).set('Authorization', otherAuth).set('X-Chat-Session', alice)).status).toBe(200);
 
     expect((await call('post', `/rooms/${room.body.id}/kick`, bob).send({ user: 'alice@OTHER' })).status).toBe(200);
 
     // The role stops at the board line: in the other board's channel bob is nobody.
     const theirs = (await request(fx.app).post('/chat/v1/rooms').set('Authorization', otherAuth).set('X-Chat-Session', alice).send({ name: 'theirs' })).body.id as string;
-    for (const sid of [bob, carol]) expect((await call('post', `/rooms/${theirs}/join`, sid)).status).toBe(200);
+    for (const sid of [bob, carol]) {
+      expect((await call('post', '/servers/other/join', sid)).status).toBe(200);
+      expect((await call('post', `/rooms/${theirs}/join`, sid)).status).toBe(200);
+    }
     expect((await call('post', `/rooms/${theirs}/kick`, bob).send({ user: 'carol@UPROUGH' })).status).toBe(403);
   });
 });

@@ -34,6 +34,7 @@ describe('room kind', () => {
     const kindAt = CHAT_TEXT_FORMATS.ROOMS.indexOf('kind');
     expect(kindAt).toBe(CHAT_TEXT_FORMATS.ROOMS.length - 1);
     const kinds = Object.fromEntries(txt.text.split('\r\n').filter((l) => l !== '').slice(1).map((l) => l.split('|')).map((c) => [c[1], c[kindAt]]));
-    expect(kinds).toEqual({ lobby: 'text', talk: 'voice', paint: 'art' });
+    // Every board owns #<board> and #<board>/status besides the rooms made here.
+    expect(kinds).toEqual({ '#uprough': 'text', '#uprough/status': 'text', lobby: 'text', talk: 'voice', paint: 'art' });
   });
 });
